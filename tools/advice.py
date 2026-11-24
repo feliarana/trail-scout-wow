@@ -267,3 +267,80 @@ def client_quest_lines(cached, db_quest, item_name, npc_name):
         if differs:
             lines.append("  !! differs from the quest database (the client is right): " + "; ".join(differs))
     return lines
+
+
+# --- Inventory: what a character can still use, so it is not sold (tools/inventory.py) ---------
+
+# Ammo by kind (Classic's vendor and crafted ammo; one Forever added is simply not recognized).
+ARROWS = {2512, 2515, 3030, 3464, 9399, 10579, 11285, 12654, 18042, 19316}
+BULLETS = {2516, 2519, 3033, 3465, 4960, 5568, 8067, 8068, 8069, 10512, 10513, 11284, 11630, 13377, 15997, 19317}
+WEAPON_AMMO = {"armas de fuego": "bullet", "guns": "bullet", "arcos": "arrow", "bows": "arrow",
+               "ballestas": "arrow", "crossbows": "arrow"}
+
+PROFESSIONS = {"peletería": "leatherworking", "leatherworking": "leatherworking", "sastrería": "tailoring",
+               "tailoring": "tailoring", "cocina": "cooking", "cooking": "cooking", "alquimia": "alchemy",
+               "alchemy": "alchemy", "encantamiento": "enchanting", "enchanting": "enchanting",
+               "herrería": "blacksmithing", "blacksmithing": "blacksmithing", "ingeniería": "engineering",
+               "engineering": "engineering", "primeros auxilios": "first aid", "first aid": "first aid"}
+# What the name of a recipe item starts with, and the professions that kind of recipe is for.
+RECIPE_PREFIX = {"patrón": ("leatherworking", "tailoring"), "pattern": ("leatherworking", "tailoring"),
+                 "receta": ("cooking", "alchemy"), "recipe": ("cooking", "alchemy"),
+                 "fórmula": ("enchanting",), "formula": ("enchanting",),
+                 "planos": ("blacksmithing",), "plans": ("blacksmithing",),
+                 "esquema": ("engineering",), "schematic": ("engineering",),
+                 "manual": ("first aid",)}
+# Materials a profession keeps eating as it levels (leather, hides, cured hides, thread).
+MATERIALS = {
+    "leatherworking": {2318, 2319, 4234, 4304, 8170, 783, 4232, 4235, 8169, 8171, 4231, 4233, 4236, 8172,
+                       2320, 2321, 4291, 8343},
+}
+
+
+def inventory_context(characters):
+    """What the account's characters can use. `characters` is [(name, snapshot, history)].
+
+    Returns {"ammo": {kind: "who (weapon type)"}, "professions": {key: "who"}, "known": {recipe names}}."""
+    ctx = {"ammo": {}, "professions": {}, "known": set()}
+    for name, snap, hist in characters:
+        equipment = snap.get("equipment") or []
+        if isinstance(equipment, dict):
+            equipment = list(equipment.values())
+        for item in equipment:
+            kind = WEAPON_AMMO.get(str(item.get("subType") or "").lower()) if isinstance(item, dict) else None
+            if kind:
+                ctx["ammo"].setdefault(kind, f"{name} ({item.get('subType')})")
+        for skill in snap.get("skills") or []:
+            key = PROFESSIONS.get(str(skill.get("name") or "").lower())
+            if key:
+                ctx["professions"].setdefault(key, name)
+        for book in ((hist or {}).get("recipes") or {}).values():
+            for recipe in (book or {}).get("list") or []:
+                if recipe.get("name"):
+                    ctx["known"].add(recipe["name"].casefold())
+    return ctx
+
+
+def inventory_rule(row, ctx):
+    """("KEEP", why) for an item some character can still use, (None, note) for ammo no weapon
+    on the account shoots (the note goes on its sell line), else (None, None)."""
+    iid, name = row.get("id"), str(row.get("name") or "")
+    kind = "arrow" if iid in ARROWS else "bullet" if iid in BULLETS else None
+    if kind:
+        if kind in ctx["ammo"]:
+            return "KEEP", f"ammo for {ctx['ammo'][kind]}"
+        if ctx["ammo"]:
+            other = next(iter(ctx["ammo"].values()))
+            return None, f"no weapon of yours shoots it: {other} uses {'bullets' if kind == 'arrow' else 'arrows'}"
+        return None, None
+    for profession, items in MATERIALS.items():
+        if iid in items and profession in ctx["professions"]:
+            return "KEEP", f"{profession} material for {ctx['professions'][profession]}"
+    prefix, _, title = name.partition(":")
+    candidates = RECIPE_PREFIX.get(prefix.strip().casefold()) if title else None
+    if candidates and title.strip().casefold() not in ctx["known"]:
+        have = [p for p in candidates if p in ctx["professions"]]
+        if have:
+            who = ctx["professions"][have[0]]
+            sure = "" if len(candidates) == 1 else f" if it is a {have[0]} recipe"
+            return "KEEP", f"recipe {who} does not know{sure}: learn it, or sell it if its skill is far off"
+    return None, None

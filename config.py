@@ -147,9 +147,9 @@ KEEP_ITEMS = {
     6303: "Cooking (skill-up now)", 6308: "Cooking",
     # Tools and camp buffs
     6256: "Fishing", 7005: "Skinning", 6948: "Hearthstone", 279978: "Camp buff",
-    279981: "Camp buff", 279968: "First Aid kit", 3030: "Current ammo",
+    279981: "Camp buff", 279968: "First Aid kit", 211527: "Camp item (sleeping bag)",
     250187: "Bound recipe: learn",
-    # Food: eat or feed the boar (boars eat every food type)
+    # Food: eat it, or feed a pet that takes that food type
     117: "Food / pet food", 159: "Drink", 1179: "Drink", 1205: "Drink", 9451: "Drink",
     2287: "Food / pet food", 2679: "Food / pet food", 3448: "Food / pet food",
     4536: "Food / pet food", 4537: "Food / pet food", 4542: "Food / pet food",

@@ -13,6 +13,7 @@ is uploaded to CurseForge.
 - New reminders: pet food low at a vendor that sells what your pet eats, drinks low at a vendor that sells water, quest log almost full (naming the gray quests you could drop), a long class buff that dropped, a shaman weapon with no imbue, a warlock with no demon, a tank with no shield, bandages running low for warriors, and more soul shards wanted once a warlock is grouped.
 - A quest that lets you pick a reward now gets a chat line saying which choice is the upgrade for you, or which one sells for the most when none is.
 - The snapshot lists, for each quest, the party members who have it too. The game answers this for anyone in your party; they do not need the addon.
+- Offline tools: `tools/inventory.py` no longer tells you to sell what a character still uses: ammo for the ranged weapon it has equipped (and it says so when ammo fits no weapon of yours), materials of a profession it has, and recipes for its professions that it has not learned.
 - Offline tools: `tools/guide.py` shows what the game client's own cache holds for a quest (level, what it asks for, reward choices) and where the quest database differs, and what you saw in game for its mobs. `tools/analyze.py` lists recent deaths with their cause and the mobs seen in your zone, hardest first.
 
 ## TrailScout 1.10.0
