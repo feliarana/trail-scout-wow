@@ -155,7 +155,29 @@ end
 function GetLocale() return STUB.locale end
 function GetRealmName() return "Test Realm" end
 
+-- Other units (enemy nameplates, the pet's target): STUB.units[token] = { name, level,
+-- classification, hp, hostile, player, id, targets = "player" | "pet" }. A target can carry
+-- the same fields. STUB.nameplates lists the tokens with a nameplate on screen.
+STUB.units, STUB.nameplates = {}, {}
+local function other(unit)
+  if unit == "target" then return STUB.target end
+  return STUB.units[unit]
+end
+C_NamePlate = {}
+function C_NamePlate.GetNamePlates()
+  local plates = {}
+  for i, token in ipairs(STUB.nameplates) do plates[i] = { namePlateUnitToken = token } end
+  return plates
+end
+function UnitIsUnit(a, b)
+  local owner = a:match("^(.+)target$")
+  if owner and other(owner) then return other(owner).targets == b end
+  return a == b
+end
+function UnitAffectingCombat() return STUB.inCombat end
+
 function UnitExists(unit)
+  if STUB.units[unit] then return true end
   if unit == "player" then return true end
   if unit == "target" then return STUB.target ~= nil end
   if unit == "pet" then return STUB.pet ~= nil end
@@ -166,8 +188,8 @@ end
 function UnitGUID(unit)
   -- Server and spawn parts are obfuscated on Forever: not plain numbers.
   if unit == "npc" and STUB.npc then return "Creature-0-a1B2c3-0-55-" .. STUB.npc.id .. "-x9Yz00ABCD" end
-  if unit == "target" and STUB.target and STUB.target.id then
-    return "Creature-0-a1B2c3-0-55-" .. STUB.target.id .. "-x9Yz00ABCD"
+  if other(unit) and other(unit).id then
+    return "Creature-0-a1B2c3-0-55-" .. other(unit).id .. "-x9Yz00ABCD"
   end
 end
 function UnitName(unit)
@@ -175,28 +197,71 @@ function UnitName(unit)
   if unit == "target" then return STUB.target and STUB.target.name end
   if unit == "pet" then return STUB.pet and STUB.pet.name end
   if unit == "npc" then return STUB.npc and STUB.npc.name end
+  return STUB.units[unit] and STUB.units[unit].name
 end
 function UnitClass(unit) if unit == "player" then return STUB.player.class, STUB.player.class end end
 function UnitRace() return STUB.player.race, STUB.player.race end
 function UnitFactionGroup() return STUB.player.faction end
 function UnitLevel(unit)
   if unit == "pet" then return STUB.pet and STUB.pet.level end
+  if other(unit) and other(unit).level then return other(unit).level end
   return STUB.player.level
 end
 function UnitXP() return STUB.player.xp end
 function UnitXPMax() return STUB.player.xpMax end
 function GetXPExhaustion() return STUB.player.rested end
 function GetMoney() return STUB.player.money end
-function UnitHealthMax() return 2000 end
+function UnitHealthMax(unit) return other(unit) and other(unit).hp or 2000 end
 function UnitIsPVP() return true end
-function UnitCanAttack(_, unit) return unit == "target" and STUB.target ~= nil and STUB.target.hostile or false end
-function UnitIsPlayer(unit) return unit == "target" and STUB.target ~= nil and STUB.target.player or false end
+function UnitCanAttack(_, unit) return other(unit) ~= nil and other(unit).hostile or false end
+function UnitIsPlayer(unit) return other(unit) ~= nil and other(unit).player or false end
 function UnitIsDeadOrGhost() return STUB.dead end
+
+-- The game's death recap, not there by default. STUB.installRecap() adds it; a test then sets
+-- STUB.recap = { id = n, events = { { sourceName, sourceGUID, spellName, amount, timestamp } } },
+-- newest hit first.
+function STUB.installRecap()
+  C_DeathRecap = {}
+  function C_DeathRecap.GetRecapLink() return STUB.recap and ("|Hdeath:" .. STUB.recap.id .. "|h[You died.]|h") or nil end
+  function C_DeathRecap.GetRecapEvents() return STUB.recap and STUB.recap.events or {} end
+end
 function UnitIsDead(unit) return unit == "pet" and STUB.pet ~= nil and STUB.pet.dead or false end
-function UnitClassification() return "normal" end
+function UnitClassification(unit) return other(unit) and other(unit).classification or "normal" end
 function UnitCharacterPoints() return 0 end
 function InCombatLockdown() return STUB.inCombat end
+
+-- Macros: STUB.macros is the list the game would show, STUB.macroCap how many fit.
+STUB.macros, STUB.macroCap, STUB.macroEdits = {}, 18, 0
+function GetMacroIndexByName(name)
+  for index, macro in ipairs(STUB.macros) do
+    if macro.name == name then return index end
+  end
+  return 0
+end
+function CreateMacro(name, icon, body, perCharacter)
+  assert(not STUB.inCombat, "macro created in combat")
+  if #STUB.macros >= STUB.macroCap then return nil end
+  STUB.macros[#STUB.macros + 1] = { name = name, icon = icon, body = body, perCharacter = perCharacter }
+  return #STUB.macros
+end
+function EditMacro(index, name, icon, body)
+  assert(not STUB.inCombat, "macro edited in combat")
+  STUB.macros[index].body = body
+  STUB.macroEdits = STUB.macroEdits + 1
+  return index
+end
 function IsInGroup() return STUB.inGroup end
+function IsInRaid() return false end
+-- Group messages: STUB.addonSent / STUB.chatSent collect what the addon sent;
+-- STUB.partyQuests[unit][questID] = true marks a party member as being on a quest.
+STUB.addonSent, STUB.chatSent, STUB.partyQuests, STUB.prefixes = {}, {}, {}, {}
+C_ChatInfo = {}
+function C_ChatInfo.RegisterAddonMessagePrefix(prefix) STUB.prefixes[prefix] = true end
+function C_ChatInfo.SendAddonMessage(prefix, text, channel)
+  assert(#text <= 255, "addon message too long: " .. #text)
+  STUB.addonSent[#STUB.addonSent + 1] = { prefix = prefix, text = text, channel = channel }
+end
+function SendChatMessage(text, channel) STUB.chatSent[#STUB.chatSent + 1] = { text = text, channel = channel } end
 function IsInInstance() return false, "none" end
 function IsInGuild() return false end
 function IsResting() return false end
@@ -265,6 +330,21 @@ function GetInventoryItemDurability(slot)
 end
 function GetItemCooldown() return 0, 0 end
 
+-- A vendor window: STUB.merchant = { { link, price }, ... }. A quest reward window:
+-- STUB.questChoices = { link, ... }. Both empty until a test fills them.
+STUB.merchant, STUB.questChoices = {}, {}
+function GetMerchantNumItems() return #STUB.merchant end
+function GetMerchantItemLink(index) return STUB.merchant[index] and STUB.merchant[index][1] end
+function GetMerchantItemInfo(index)
+  local entry = STUB.merchant[index]
+  if entry then return "item", nil, entry[2], 5 end
+end
+function GetNumQuestChoices() return #STUB.questChoices end
+function GetNumQuestRewards() return 0 end
+function GetQuestItemLink(kind, index) return kind == "choice" and STUB.questChoices[index] or nil end
+function GetPetFoodTypes() return unpack(STUB.pet and STUB.pet.foods or {}) end
+function GetQuestGreenRange() return STUB.greenRange or 7 end
+
 C_Container = {}
 function C_Container.GetContainerNumSlots(bag)
   return STUB.bags[bag] and STUB.bags[bag].size or 0
@@ -308,6 +388,9 @@ function C_QuestLog.ReadyForTurnIn(id)
   return false
 end
 function C_QuestLog.IsFailed() return false end
+function C_QuestLog.IsUnitOnQuest(unit, id)
+  return STUB.partyQuests[unit] ~= nil and STUB.partyQuests[unit][id] == true
+end
 function C_QuestLog.GetAllCompletedQuestIDs() return STUB.completedQuests end
 function C_QuestLog.GetMaxNumQuestsCanAccept() return STUB.questCap end
 -- Per-quest client facts, set on the STUB.quests entries: xp, waypoint = { mapID, x, y }.
@@ -381,6 +464,21 @@ function C_Traits.GetDefinitionInfo(definitionID)
   return { overrideName = node.name, spellID = node.spell }
 end
 C_Spell = {}
+-- Spells and auras: STUB.spellNames[id] = name (what the client calls a spell),
+-- STUB.knownSpells = { names in the spellbook }, STUB.auras = { names of buffs on the player },
+-- STUB.imbue = true | false (main hand weapon enchant; nil = API absent).
+STUB.spellNames, STUB.knownSpells, STUB.auras = {}, {}, {}
+function C_Spell.GetSpellName(id) return STUB.spellNames[id] end
+C_SpellBook = {}
+function C_SpellBook.GetNumSpellBookSkillLines() return 1 end
+function C_SpellBook.GetSpellBookSkillLineInfo() return { name = "Class", itemIndexOffset = 0, numSpellBookItems = #STUB.knownSpells } end
+function C_SpellBook.GetSpellBookItemInfo(index) return STUB.knownSpells[index] and { name = STUB.knownSpells[index] } end
+C_UnitAuras = {}
+function C_UnitAuras.GetAuraDataByIndex(unit, index, filter)
+  if unit ~= "player" or filter ~= "HELPFUL" then return nil end
+  return STUB.auras[index] and { name = STUB.auras[index] }
+end
+function GetWeaponEnchantInfo() return STUB.imbue end
 function C_Spell.GetSpellDescription(spellID) return STUB.spellText[spellID] end
 function GetNumUnspentTalents() return 0 end
 

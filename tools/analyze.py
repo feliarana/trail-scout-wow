@@ -235,6 +235,7 @@ def character(Q, snap, hist):
         # No recorded killer means the cause is unknown (older snapshots stored that as False).
         unknown = sum(1 for d in deaths if not d.get("killer"))
         print(f"Deaths at level {level}: {len(deaths)} ({pvp} by players, {unknown} unknown killer)")
+        print("\n".join(advice.death_lines(deaths)))
     taxis = load_known_taxis()
     if taxis:
         print(f"Known flight paths ({len(taxis)}): " + "; ".join(taxis))
@@ -287,6 +288,16 @@ def gear(snap):
                   f"(replaces {cur.get('name') if cur else 'empty'})")
     else:
         print("No upgrades in bags by stat weights.")
+
+
+def mobs_seen(snap, hist):
+    """Mobs the character met in this zone, as the client showed them (not the quest database)."""
+    loc = snap.get("location") or {}
+    here = {loc.get("zone"), loc.get("realZone"), loc.get("mapName")} - {None}
+    lines = advice.mob_lines(hist, snap.get("level"), here)
+    if lines:
+        section("Mobs seen here (from the game, hardest first)")
+        print("\n".join(lines))
 
 
 def build(snap):
@@ -366,6 +377,8 @@ def quests(Q, snap, zones):
         print(f"[{lq['id']}] {quest_name(Q, lq['id'])} (lvl {lq.get('level')}, {xp})")
         for t in turnin(lq):
             print(f"    {t}")
+        if lq.get("party"):
+            print(f"    also on it: {', '.join(lq['party'])}")
 
     section(f"In progress ({len(progress)})")
     for lq in sorted(progress, key=lambda q: q.get("level") or 0):
@@ -377,6 +390,8 @@ def quests(Q, snap, zones):
             print(f"    {mark} {o.get('text')}")
         for t in turnin(lq):
             print(f"    {t}")
+        if lq.get("party"):
+            print(f"    also on it: {', '.join(lq['party'])}")
 
     # Quests unlocked once the complete ones are turned in.
     after = done | {q["id"] for q in complete}
@@ -437,6 +452,7 @@ def main():
     character(Q, snap, hist)
     gear(snap)
     build(snap)
+    mobs_seen(snap, hist)
     stashed(Q, snap, me)
     value(Q, snap)
     quests(Q, snap, zones)

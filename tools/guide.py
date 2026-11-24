@@ -1,14 +1,16 @@
 """Per-quest guide: start, turn-in, text and objectives with mob levels and spawn clusters.
 
 Usage: guide.py [--char NAME] <questID> [questID ...]
-  The character only sets the level used for XP.
+  The character sets the level used for XP, and its mob book adds what the game showed for a
+  mob ("seen in game") next to the quest database's numbers.
 """
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import advice  # noqa: E402
 from common import (  # noqa: E402
-    cluster, fits_character, fmt_loc, fmt_source, fmt_xp, load_q, load_snapshot, locate, take_char_arg,
+    client_cache, cluster, fits_character, fmt_loc, item_name, npc_name, fmt_source, fmt_xp, load_q, load_snapshot, locate, take_char_arg,
     objective_targets, player_zone, quest_name, vendors_in, zone_name,
 )
 
@@ -26,10 +28,14 @@ def clusters_for(points):
     return sorted(found, key=lambda c: -c[0])[:TOP_CLUSTERS]
 
 
-def show(Q, qid, level, here=None):
+def show(Q, qid, level, here=None, seen=None):
+    seen = seen or {}
     q = Q["quests"].get(qid)
     if not q:
         print(f"\n### {qid}: not in QuestieDB")
+        for line in advice.client_quest_lines(client_cache()["quests"].get(qid), None,
+                                               lambda i: item_name(Q, i), lambda i: npc_name(Q, i)):
+            print(line)
         return
     print(f"\n### [{qid}] {quest_name(Q, qid)}")
     zone = zone_name(Q, q["zone"]) if q["zone"] else "?"
@@ -49,6 +55,9 @@ def show(Q, qid, level, here=None):
         print(f"  EN: {t}")
     for t in q["text_es"]:
         print(f"  ES: {t}")
+    for line in advice.client_quest_lines(client_cache()["quests"].get(qid), q,
+                                           lambda i: item_name(Q, i), lambda i: npc_name(Q, i)):
+        print(line)
     targets = objective_targets(Q, q)
     if not targets:
         print("Objectives: no mob/object/item data in QuestieDB")
@@ -77,6 +86,10 @@ def show(Q, qid, level, here=None):
                     shown = True
             if shown:
                 continue
+        for src in t["sources"]:
+            mob = seen.get(src["id"]) if src["kind"] == "npc" else None
+            if mob:
+                print(f"    seen in game: {mob['name']} {advice.fmt_seen(mob)}")
         cl = clusters_for(t["points"])
         if not cl:
             print("    no known spawns")
@@ -90,12 +103,13 @@ def main():
         sys.exit(__doc__)
     Q = load_q()
     try:
-        snap = load_snapshot()[0]
+        snap, hist = load_snapshot()
         level, here = snap.get("level") or 60, player_zone(Q, snap)
+        seen = advice.seen_by_id(hist)
     except (Exception, SystemExit):  # no snapshot: still print the guide
-        level, here = 60, None
+        level, here, seen = 60, None, {}
     for arg in sys.argv[1:]:
-        show(Q, int(arg), level, here)
+        show(Q, int(arg), level, here, seen)
 
 
 if __name__ == "__main__":

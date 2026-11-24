@@ -17,6 +17,12 @@ local session = {}
 -- Upkeep alerts (ammo, pet, bags, durability) and the first-login welcome line; defined
 -- further down, used by the event handler.
 local scheduleAlerts, welcome, routeResume, setupUi
+-- The quest target macro ("/scout macro"): refresh, refreshSoon and command, filled in below.
+local macro = {}
+-- Reminders tied to a window: pet food at a vendor, the best quest reward. Filled in below.
+local remind = {}
+-- Sending the route to the group and taking one a party member sent. Filled in below.
+local share = {}
 
 -- Call a function safely; return nil instead of raising if the API is missing or errors.
 local function try(fn, ...)
@@ -196,6 +202,13 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "Equipo a punto de romperse"
   L["Unspent talent points"] =
     "Puntos de talento sin gastar"
+  L["Quest log almost full"] = "Registro de misiones casi lleno"
+  L["Quest log almost full (%d/%d).%s"] = "Registro de misiones casi lleno (%d/%d).%s"
+  L[" Low-level quests you could drop: %s."] = " Misiones de nivel bajo que puedes abandonar: %s."
+  L["Pet food is low (%d left): this vendor sells %s."] = "Queda poca comida para la mascota (%d): este vendedor vende %s."
+  L["Quest reward: take %s (upgrade, +%.1f points)."] = "Recompensa: elige %s (mejora, +%.1f puntos)."
+  L["Quest reward: none is an upgrade for you. %s sells for the most (%s)."] =
+    "Recompensa: ninguna es mejora para ti. %s es la que más vale al venderla (%s)."
   L["Low ammo or class supplies (shards, reagents)"] =
     "Poca munición o consumibles de clase (fragmentos, componentes)"
   L["No %s left."] = "No queda %s."
@@ -295,6 +308,52 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["no stop of that route could be placed on the map."] = "no se pudo ubicar en el mapa ninguna parada de esa ruta."
   L["%d stops left out: %s"] = "%d paradas quedaron afuera: %s"
   L["Questie is needed"] = "hace falta Questie"
+  -- Class reminders and the ready check
+  L["Class buff, weapon imbue or shield missing"] = "Falta un beneficio de clase, el encantamiento del arma o el escudo"
+  L["%s is not up: cast it."] = "%s no está activo: lánzalo."
+  L["Your weapon has no imbue: cast a weapon enchant."] = "Tu arma no tiene encantamiento: lanza uno de arma."
+  L["No demon out: summon one."] = "Sin demonio: invoca uno."
+  L["You are set as tank and have no shield equipped."] = "Tu rol es tanque y no tienes escudo equipado."
+  L["Drinks are low (%d left): this vendor sells %s."] = "Queda poca bebida (%d): este vendedor vende %s."
+  L["gear %d%%"] = "equipo %d%%"
+  L["bags %d free"] = "bolsas %d libres"
+  L["ammo %d"] = "munición %d"
+  L["drinks %d"] = "bebidas %d"
+  L["bandages %d"] = "vendas %d"
+  L["ready"] = "listo"
+  L["/scout ready: says in party chat what you are short of before a dungeon (gear, bags, supplies, drinks); members with TrailScout answer with theirs."] =
+    "/scout ready: dice en el chat de grupo qué te falta antes de una mazmorra (equipo, bolsas, consumibles, bebidas); quienes tengan TrailScout responden con lo suyo."
+  -- Sharing a route with the group
+  L["TrailScout route \"%s\", stop %d of %d: %s %.1f, %.1f: %s"] = "Ruta TrailScout \"%s\", parada %d de %d: %s %.1f, %.1f: %s"
+  L["you are not in a group: there is nobody to share the route with."] =
+    "no estás en un grupo: no hay con quién compartir la ruta."
+  L["route sent to your group (%d stops). Members with TrailScout take it with /scout share accept."] =
+    "ruta enviada a tu grupo (%d paradas). Quienes tengan TrailScout la toman con /scout share accept."
+  L["%s shared a route: %s (%d stops). Type /scout share accept to follow it."] =
+    "%s compartió una ruta: %s (%d paradas). Escribe /scout share accept para seguirla."
+  L["nobody has shared a route with you in this session."] = "nadie compartió una ruta contigo en esta sesión."
+  L["route from %s loaded: %s (%d stops)."] = "ruta de %s cargada: %s (%d paradas)."
+  L["/scout share: send the loaded route to your group. /scout share quiet skips the party chat line; /scout share accept takes a route someone sent you."] =
+    "/scout share: envía la ruta cargada a tu grupo. /scout share quiet no escribe en el chat de grupo; /scout share accept toma una ruta que te enviaron."
+  L["/scout share: sends the loaded route to your group; members with TrailScout take it with /scout share accept, everyone else sees the current stop in party chat."] =
+    "/scout share: envía la ruta cargada a tu grupo; quienes tengan TrailScout la toman con /scout share accept, y los demás ven la parada actual en el chat de grupo."
+  -- Quest target macro
+  L["The Scout macro is no longer updated. /scout macro turns it back on."] =
+    "La macro Scout ya no se actualiza. /scout macro la vuelve a activar."
+  L["/scout macro [attack|noattack|off]: writes a macro named Scout that targets the mobs of your quests."] =
+    "/scout macro [attack|noattack|off]: escribe una macro llamada Scout que selecciona a los enemigos de tus misiones."
+  L["Macros cannot be changed in combat; try again after the fight."] =
+    "Las macros no se pueden cambiar en combate; prueba de nuevo después de la pelea."
+  L["No free macro slot: delete a character macro and try again."] =
+    "No queda lugar para macros: borra una macro del personaje y prueba de nuevo."
+  L["This client does not let addons write macros."] = "Este cliente no deja que los addons escriban macros."
+  L["No quest mobs near you right now. The Scout macro fills in by itself when there are."] =
+    "No hay enemigos de misión cerca en este momento. La macro Scout se completa sola cuando los haya."
+  L["Scout macro: %s."] = "Macro Scout: %s."
+  L["Drag the Scout macro from /macro to an action bar. It targets the nearest quest mob, marks it with a skull, pings it and attacks; it updates by itself outside combat."] =
+    "Arrastra la macro Scout desde /macro a una barra de acción. Selecciona al enemigo de misión más cercano, lo marca con una calavera, lo señala y ataca; se actualiza sola fuera de combate."
+  L["/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it."] =
+    "/scout macro: escribe una macro llamada Scout que selecciona, marca y ataca a los enemigos de tus misiones. /scout macro noattack solo selecciona y marca; /scout macro off deja de actualizarla."
   L["name not found"] = "nombre no encontrado"
   L["no known place"] = "sin lugar conocido"
   L["no place known for this quest"] = "sin lugar conocido para esta misión"
@@ -696,6 +755,20 @@ local function questExtras(quest)
       quest.waypoint = { mapID = mapID, x = math.floor(x * 10000 + 0.5) / 100, y = math.floor(y * 10000 + 0.5) / 100 }
     end
   end)
+  -- Party members who have this quest too, so a plan can tell shared work from solo work.
+  -- The game answers for anyone in the party; they do not need the addon.
+  if C_QuestLog and C_QuestLog.IsUnitOnQuest and IsInGroup and IsInGroup() then
+    local names = {}
+    for i = 1, 4 do
+      pcall(function()
+        local unit = "party" .. i
+        if UnitExists(unit) and C_QuestLog.IsUnitOnQuest(unit, id) == true then
+          names[#names + 1] = plainText(UnitName(unit))
+        end
+      end)
+    end
+    if #names > 0 then quest.party = names end
+  end
   local givers = TrailScoutHistory and TrailScoutHistory.questGivers
   if givers and givers[id] then quest.giver = givers[id] end
   return quest
@@ -929,8 +1002,8 @@ end
 -- where account-wide perks such as the Legacy trees live. System IDs are not documented for
 -- this client, so a small range is probed and whatever answers is recorded as it is. On
 -- Forever 1.60 the Legacy trees are system 45 (trees 1187-1189, one shared point currency).
-local TRAIT_SYSTEM_PROBE = 100
 local function getTraitSystems()
+  local TRAIT_SYSTEM_PROBE = 100
   if not (C_Traits and C_Traits.GetConfigIDBySystemID) then return nil end
   local classConfigID = C_ClassTalents and try(C_ClassTalents.GetActiveConfigID)
   local systems, seen = {}, {}
@@ -1417,9 +1490,9 @@ end
 
 -- Communities (C_Club): every subscribed club except the guild, with its online members.
 -- Club types: 0 Battle.net, 1 WoW character community, 2 guild, 3 other.
-local CLUB_TYPES = { [0] = "bnet", [1] = "wow", [3] = "other" }
 -- Enum.ClubMemberPresence: 1 online, 2 online on mobile, 3 offline, 4 away, 5 busy.
-local CLUB_ONLINE = { [1] = true, [4] = true, [5] = true }
+local CLUB = { types = { [0] = "bnet", [1] = "wow", [3] = "other" },
+               online = { [1] = true, [4] = true, [5] = true } }
 
 local function className(classID)
   local info = classID and C_CreatureInfo and try(C_CreatureInfo.GetClassInfo, classID)
@@ -1432,11 +1505,11 @@ local function getCommunities()
   for _, club in ipairs(try(C_Club.GetSubscribedClubs) or {}) do
     local clubType = plain(club.clubType)
     if clubType ~= 2 then
-      local entry = { name = plain(club.name), type = CLUB_TYPES[clubType] or tostring(clubType),
+      local entry = { name = plain(club.name), type = CLUB.types[clubType] or tostring(clubType),
                       members = plain(club.memberCount), online = {} }
       for _, memberId in ipairs(try(C_Club.GetClubMembers, club.clubId) or {}) do
         local m = try(C_Club.GetMemberInfo, club.clubId, memberId)
-        if m and not isTrue(m.isSelf) and CLUB_ONLINE[plain(m.presence)] then
+        if m and not isTrue(m.isSelf) and CLUB.online[plain(m.presence)] then
           entry.online[#entry.online + 1] = { name = shortName(m.name), level = plain(m.level),
             class = className(plain(m.classID)), zone = plain(m.zone) }
         end
@@ -1580,10 +1653,6 @@ local function unspentTalentPoints()
   return points
 end
 
--- Log each death with place and level. The combat log is restricted on this client,
--- so the killer is taken from the current target when it is hostile (best effort).
--- With no hostile target the killer is unknown: killer and killerIsPlayer stay nil, so a
--- death is never recorded as "not a player" without evidence.
 -- Who gave each quest and where the character stood when taking it. The quest database
 -- has no start point for many of Forever's new quests; this records the player's own.
 -- The giver is the unit of the open quest window; quests started by an item have none.
@@ -1610,28 +1679,219 @@ local function onQuestAccepted(first, second)
   h.questGivers[questID] = entry
 end
 
-local lastDeathAt
+-- Mobs and deaths. The combat log is restricted on this client, so what the player fights is
+-- read from units instead: the target, the pet's target and the enemy nameplates on screen.
+-- Two things come out of it:
+--   * TrailScoutHistory.mobs: level, rank and health of every mob the player targeted or
+--     fought. The quest database has Classic's numbers and nothing for Forever's new mobs.
+--   * the attackers stored with each death: the mobs that were on the player or the pet in
+--     the last seconds, so a death says what killed and how many there were.
+-- Unit values can be restricted ("secret") in combat; those are skipped, so a field is
+-- missing rather than wrong.
+local combat = { seen = {}, lastDeathAt = nil, maxMobs = 400 }
+
+-- NPC id of a unit. Forever obfuscates the server and spawn parts of the GUID, so only the
+-- NPC id is assumed to be a number.
+function combat.npcId(unit)
+  local guid = plain(try(UnitGUID, unit))
+  if type(guid) ~= "string" then return nil end
+  local kind, id = guid:match("^(%a+)%-[^-]*%-[^-]*%-[^-]*%-[^-]*%-(%d+)")
+  if kind ~= "Creature" and kind ~= "Vehicle" then return nil end
+  return tonumber(id)
+end
+
+-- What the client says about a unit the player can attack, or nil.
+function combat.describe(unit)
+  if not (isTrue(try(UnitExists, unit)) and isTrue(try(UnitCanAttack, "player", unit))) then return nil end
+  local name = plain(try(UnitName, unit))
+  if type(name) ~= "string" or name == "" then return nil end
+  local level = plain(try(UnitLevel, unit))
+  local rank = plain(try(UnitClassification, unit))
+  local hp = plain(try(UnitHealthMax, unit))
+  return {
+    name = name,
+    level = type(level) == "number" and level or nil,  -- -1 is a skull: too high to read
+    elite = type(rank) == "string" and rank ~= "normal" and rank ~= "trivial" and rank ~= "minus" and rank or nil,
+    hp = type(hp) == "number" and hp > 1 and hp or nil,
+    player = isTrue(try(UnitIsPlayer, unit)) or nil,
+  }
+end
+
+-- Adds a mob to the book, or widens what is known about it.
+function combat.note(info, id)
+  if not info or info.player then return end
+  local h = history()
+  h.mobs = h.mobs or {}
+  local mob = h.mobs[info.name]
+  if not mob then
+    -- Keep the book small: at the cap, the mobs not seen for the longest make room.
+    local names = {}
+    for name in pairs(h.mobs) do names[#names + 1] = name end
+    if #names >= combat.maxMobs then
+      table.sort(names, function(a, b) return (h.mobs[a].at or "") < (h.mobs[b].at or "") end)
+      for i = 1, #names - combat.maxMobs + 1 do h.mobs[names[i]] = nil end
+    end
+    mob = {}
+    h.mobs[info.name] = mob
+  end
+  if info.level and info.level > 0 then
+    mob.min = math.min(mob.min or info.level, info.level)
+    -- Health goes with the highest level seen, so it is comparable between sightings.
+    if info.level >= (mob.max or 0) and info.hp then mob.hp = info.hp end
+    mob.max = math.max(mob.max or info.level, info.level)
+  elseif info.level then
+    mob.skull = true
+  end
+  if info.elite then mob.elite = info.elite end
+  mob.id = id or mob.id
+  mob.zone = plain(GetRealZoneText and GetRealZoneText()) or plain(GetZoneText()) or mob.zone
+  mob.at = date("%Y-%m-%d %H:%M")
+end
+
+-- One look at who is on the player or the pet right now. Runs every second in combat.
+function combat.scan()
+  local units = {}
+  local plates = C_NamePlate and try(C_NamePlate.GetNamePlates)
+  if type(plates) == "table" then
+    for _, plate in ipairs(plates) do
+      local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+      if type(unit) == "string" then units[#units + 1] = unit end
+    end
+  end
+  if #units == 0 then
+    -- Enemy nameplates are off: the target and the pet's target are all there is.
+    units[1] = "target"
+    if not isTrue(try(UnitIsUnit, "target", "pettarget")) then units[2] = "pettarget" end
+  end
+  local now, count = GetTime(), {}
+  for _, unit in ipairs(units) do
+    local info = combat.describe(unit)
+    if info then
+      combat.note(info, combat.npcId(unit))
+      local victim = unit .. "target"
+      if isTrue(try(UnitIsUnit, victim, "player")) or isTrue(try(UnitIsUnit, victim, "pet")) then
+        count[info.name] = (count[info.name] or 0) + 1
+        local seen = combat.seen[info.name]
+        -- The same name can be several mobs: keep the highest level and the largest pack.
+        if seen and (seen.level or 0) > (info.level or 0) then info.level, info.hp = seen.level, seen.hp end
+        info.n = math.max(count[info.name], seen and now - seen.at <= 10 and seen.n or 0)
+        info.at = now
+        combat.seen[info.name] = info
+      end
+    end
+  end
+end
+
+function combat.onTarget()
+  combat.note(combat.describe("target"), combat.npcId("target"))
+end
+
+function combat.tick()
+  if isTrue(try(UnitAffectingCombat, "player")) or (InCombatLockdown and InCombatLockdown()) then
+    pcall(combat.scan)
+  end
+end
+
+-- The game's own death recap: the last hits the player took, newest first, so the first one
+-- is the killing blow. Fills death.recap ({ source, spell, amount } per hit) and, when the
+-- blow names its source, the killer. Returns true once the recap of this death was read.
+-- The recap can arrive a moment after PLAYER_DEAD and can still hold the previous death:
+-- one whose link or time says it is old is left alone.
+function combat.readRecap(death)
+  if not (C_DeathRecap and C_DeathRecap.GetRecapEvents) then return false end
+  local link = plain(try(C_DeathRecap.GetRecapLink))
+  local id = type(link) == "string" and tonumber(link:match("death:(%d+)")) or nil
+  if id and id == combat.lastRecapID then return false end
+  local events = try(C_DeathRecap.GetRecapEvents)
+  if type(events) ~= "table" or (issecrettable and issecrettable(events)) then return false end
+  local hits = {}
+  for i = 1, 5 do
+    local event = events[i]
+    if type(event) ~= "table" or (issecrettable and issecrettable(event)) then break end
+    local stamp = plain(event.timestamp)
+    if i == 1 and type(stamp) == "number" and stamp > 1000000000 and math.abs(time() - stamp) > 60 then return false end
+    local source = not isTrue(event.hideCaster) and plain(event.sourceName) or nil
+    local guid, spell, amount = plain(event.sourceGUID), plain(event.spellName), plain(event.amount)
+    hits[#hits + 1] = {
+      source = type(source) == "string" and source ~= "" and source or nil,
+      player = type(guid) == "string" and guid:find("^Player%-") and true or nil,
+      spell = type(spell) == "string" and spell ~= "" and spell or nil,
+      amount = type(amount) == "number" and amount or nil,
+    }
+  end
+  if #hits == 0 then return false end
+  combat.lastRecapID = id
+  death.recap = hits
+  local blow = hits[1]
+  if blow.source then
+    death.killer, death.killerIsPlayer, death.killerFrom = blow.source, blow.player and true or false, "recap"
+    death.killerLevel = nil
+    for _, attacker in ipairs(death.attackers or {}) do
+      if attacker.name == blow.source then death.killerLevel = attacker.level end
+    end
+    local mob = not death.killerLevel and (history().mobs or {})[blow.source]
+    if mob then death.killerLevel = mob.max end
+  end
+  return true
+end
+
+-- Log each death with place, level and what was attacking. The killer comes from the game's
+-- death recap when it can be read (killerFrom = "recap"). Otherwise it is the hostile target,
+-- else the highest attacker seen in the last seconds: a best guess. With none of them, killer
+-- and killerIsPlayer stay nil, so a death is never recorded as "not a player" without evidence.
 local function onDeath()
   -- PLAYER_DEAD fires twice per death on this client; keep one entry.
   local now = GetTime()
-  if lastDeathAt and now - lastDeathAt < 10 then return end
-  lastDeathAt = now
-  local loc = getLocation()
-  local killer, killerIsPlayer
-  if UnitExists("target") and UnitCanAttack("player", "target") then
-    killer = plain(UnitName("target"))
-    killerIsPlayer = UnitIsPlayer("target") and true or false
+  if combat.lastDeathAt and now - combat.lastDeathAt < 10 then return end
+  combat.lastDeathAt = now
+  pcall(combat.scan)
+  local attackers = {}
+  for _, info in pairs(combat.seen) do
+    if now - info.at <= 10 then
+      attackers[#attackers + 1] = { name = info.name, level = info.level, elite = info.elite, hp = info.hp,
+                                    n = info.n, player = info.player }
+    end
   end
-  push(history().deaths, {
+  combat.seen = {}
+  table.sort(attackers, function(a, b)
+    local la, lb = a.level or 0, b.level or 0
+    if la < 0 then la = 999 end  -- a skull outranks any level
+    if lb < 0 then lb = 999 end
+    if la ~= lb then return la > lb end
+    return a.name < b.name
+  end)
+  while #attackers > 6 do table.remove(attackers) end
+  local loc = getLocation()
+  local killer, killerIsPlayer, killerLevel
+  local target = combat.describe("target")
+  if target then
+    killer, killerIsPlayer, killerLevel = target.name, target.player and true or false, target.level
+  elseif attackers[1] then
+    killer, killerIsPlayer, killerLevel = attackers[1].name, attackers[1].player and true or false, attackers[1].level
+  end
+  local death = {
     at = date("%Y-%m-%d %H:%M"), level = UnitLevel("player"),
     zone = loc.zone, subZone = loc.subZone, x = loc.x, y = loc.y,
-    killer = killer, killerIsPlayer = killerIsPlayer,
+    killer = killer, killerIsPlayer = killerIsPlayer, killerLevel = killerLevel,
+    attackers = #attackers > 0 and attackers or nil,
     grouped = IsInGroup() and true or false,
-  })
+  }
+  push(history().deaths, death)
+  -- The recap is not always there yet when the event fires: look now and twice more.
+  local read = false
+  local function look()
+    if not read then
+      local ok, got = pcall(combat.readRecap, death)
+      read = ok and got or false
+    end
+  end
+  look()
+  if C_Timer then
+    C_Timer.After(1, look)
+    C_Timer.After(3, look)
+  end
 end
 
--- Track dungeon runs: entering a 5-player instance opens a run, leaving it closes the run.
--- The open run is stored in history so a /reload inside the dungeon does not reset it.
 local function onZoneChange()
   local inInstance, instanceType = IsInInstance()
   local h = history()
@@ -1900,6 +2160,9 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("QUEST_DETAIL")
 frame:RegisterEvent("QUEST_COMPLETE")
 pcall(frame.RegisterEvent, frame, "QUEST_ACCEPTED")
+pcall(frame.RegisterEvent, frame, "QUEST_LOG_UPDATE")
+pcall(frame.RegisterEvent, frame, "PLAYER_TARGET_CHANGED")
+pcall(frame.RegisterEvent, frame, "CHAT_MSG_ADDON")
 frame:RegisterEvent("TRAINER_SHOW")
 frame:RegisterEvent("MERCHANT_SHOW")
 frame:RegisterEvent("PLAYER_XP_UPDATE")
@@ -1921,7 +2184,7 @@ local ALERT_EVENTS = {
 }
 for event in pairs(ALERT_EVENTS) do pcall(frame.RegisterEvent, frame, event) end
 for event in pairs(HEAVY_EVENTS) do pcall(frame.RegisterEvent, frame, event) end
-frame:SetScript("OnEvent", function(_, event, arg1, arg2)
+frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
   if HEAVY_EVENTS[event] then
     -- Only mark the section stale; the next snapshot rebuilds it. Trait systems (legacy
     -- perks) change together with talents.
@@ -1935,6 +2198,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     end)
     onXPUpdate()
     requestRosters()
+    pcall(share.register)
     if C_Timer then
       C_Timer.After(10, function() scheduleAlerts() end)
       C_Timer.After(6, function() pcall(welcome) end)
@@ -1944,6 +2208,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     -- Keep the snapshot fresh while playing, so a plain /reload always saves current data.
     -- Rosters are re-requested each tick; the server throttles them and the next tick reads them.
     if C_Timer and C_Timer.NewTicker then
+      C_Timer.NewTicker(1, combat.tick)  -- who is attacking, for the death log and the mob book
       C_Timer.After(5, function() pcall(buildSnapshot) end)
       C_Timer.NewTicker(20, function()
         -- Never spend frame time on a snapshot mid-fight; the first tick after combat catches
@@ -1951,10 +2216,17 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         if not (InCombatLockdown and InCombatLockdown()) then
           pcall(requestRosters)
           pcall(buildSnapshot)
+          pcall(macro.refresh)  -- the nearest quest mobs change as the player moves
         end
         scheduleAlerts()
       end)
     end
+  elseif event == "CHAT_MSG_ADDON" then
+    if arg1 == share.PREFIX then pcall(share.onMessage, arg2, arg3, arg4) end
+  elseif event == "PLAYER_TARGET_CHANGED" then
+    pcall(combat.onTarget)
+  elseif event == "QUEST_LOG_UPDATE" then
+    macro.refreshSoon()
   elseif event == "PLAYER_XP_UPDATE" then
     onXPUpdate()
   elseif event == "PLAYER_LEVEL_UP" then
@@ -1983,10 +2255,13 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     captureQuestWindow("offered")
   elseif event == "QUEST_COMPLETE" then
     captureQuestWindow("turnin")
+    pcall(remind.questReward)
   elseif event == "TRAINER_SHOW" then
     captureTrainer()
   elseif event == "MERCHANT_SHOW" then
     captureMerchant()
+    pcall(remind.petFood)
+    pcall(remind.drinks)
   end
   if ALERT_EVENTS[event] then scheduleAlerts() end
 end)
@@ -2283,13 +2558,7 @@ if EventRegistry and EventRegistry.RegisterCallback then
 end
 
 local function targetNpcId()
-  local guid = plain(UnitGUID("target"))
-  if type(guid) ~= "string" then return nil end
-  -- Forever obfuscates the server and spawn parts of the GUID, so only the NPC id is
-  -- assumed to be a number.
-  local kind, id = guid:match("^(%a+)%-[^-]*%-[^-]*%-[^-]*%-[^-]*%-(%d+)")
-  if kind ~= "Creature" and kind ~= "Vehicle" then return nil end
-  return tonumber(id)
+  return combat.npcId("target")
 end
 
 local function where(msg)
@@ -2603,6 +2872,164 @@ local function questTargets(db, questID)
   return groups
 end
 
+----------------------------------------------------------------------------------------
+-- "/scout macro": a macro that targets the mobs of the player's open quests.
+-- An addon cannot target for the player, but it can write a macro the player presses: one
+-- /tar line per quest mob near the player, then a skull mark, a ping and the attack. The
+-- macro is rewritten as quests and position change, never in combat (macros are locked).
+----------------------------------------------------------------------------------------
+
+do  -- one scope: the file is close to Lua's limit of 200 top-level locals
+local MACRO_NAME = "Scout"
+local MACRO_LIMIT = 255   -- bytes a macro body can hold
+local MACRO_RANGE = 1500  -- yards: a mob with no spawn this close is not worth a line
+
+-- The mob named by a kill objective as the log words it: "0/8 Name", "Name: 0/8" or
+-- "Name slain: 0/8".
+local function objectiveMobName(text)
+  if type(text) ~= "string" then return nil end
+  local name = text:match("^%d+/%d+%s+(.+)$") or text:match("^(.-)%s*:%s*%d+/%d+$")
+  if not name then return nil end
+  name = name:gsub("%s+slain$", "")
+  return name ~= "" and name or nil
+end
+
+-- Names of the mobs behind the open objectives of every unfinished quest, nearest first.
+-- Questie places them (and knows who drops a quest item); a quest it has no data for falls
+-- back to the kill objectives the log shows, listed last.
+local function macroTargets()
+  local db = questieModule("QuestieDB")
+  local found, seen = {}, {}
+  local function add(name, dist)
+    local key = fold(name)
+    if seen[key] then
+      seen[key].dist = math.min(seen[key].dist, dist)
+    else
+      seen[key] = { name = name, dist = dist }
+      found[#found + 1] = seen[key]
+    end
+  end
+  for _, quest in ipairs(getQuestLog()) do
+    if quest.id and not quest.complete then
+      local placed = false
+      if db then
+        for _, group in ipairs(questTargets(db, quest.id)) do
+          for _, entry in ipairs(group) do
+            if entry.kind == "npc" then
+              placed = true
+              local spawn = nearestSpawn({ entry })
+              if spawn and spawn.dist <= MACRO_RANGE then add(entry.name, spawn.dist) end
+            end
+          end
+        end
+      end
+      if not placed then
+        for _, o in ipairs(quest.objectives or {}) do
+          local name = o.type == "monster" and not o.done and objectiveMobName(o.text)
+          if name then add(name, MACRO_RANGE) end
+        end
+      end
+    end
+  end
+  table.sort(found, function(a, b)
+    if a.dist ~= b.dist then return a.dist < b.dist end
+    return a.name < b.name
+  end)
+  local names = {}
+  for i, target in ipairs(found) do names[i] = target.name end
+  return names
+end
+
+-- The macro text and the names that fit in it. A later /tar replaces an earlier one, so the
+-- names are written farthest first and the nearest mob wins.
+local function macroBody(names)
+  local tail = "/cleartarget [dead]\n/tm [exists,nodead] !8\n/ping [@target,exists,nodead] Ping"
+  if setting("macroAttack") then
+    tail = tail .. "\n/startattack [exists,nodead]"
+    local class = playerClass()
+    if class == "HUNTER" or class == "WARLOCK" then tail = tail .. "\n/petattack [exists,nodead]" end
+  end
+  local head, used = "/cleartarget\n", {}
+  local room = MACRO_LIMIT - #head - #tail
+  for _, name in ipairs(names) do
+    local line = "/tar " .. name .. "\n"
+    if #line > room then break end
+    room = room - #line
+    used[#used + 1] = name
+  end
+  local lines = {}
+  for i = #used, 1, -1 do lines[#lines + 1] = "/tar " .. used[i] .. "\n" end
+  return head .. table.concat(lines) .. tail, used
+end
+
+-- Writes the macro. Returns the names in it, or nil and why it could not be written.
+local function macroWrite(create)
+  if not (GetMacroIndexByName and EditMacro and CreateMacro) then return nil, "api" end
+  local index = try(GetMacroIndexByName, MACRO_NAME) or 0
+  if index == 0 and not create then return nil, "missing" end
+  if InCombatLockdown and InCombatLockdown() then return nil, "combat" end
+  local body, used = macroBody(macroTargets())
+  if index == 0 then
+    -- Per-character macro; the question mark icon shows the icon of what the macro does.
+    index = try(CreateMacro, MACRO_NAME, "INV_MISC_QUESTIONMARK", body, true) or 0
+    if index == 0 then return nil, "full" end
+  elseif body ~= session.macroBody then
+    try(EditMacro, index, MACRO_NAME, nil, body)
+  end
+  session.macroBody = body
+  return used
+end
+
+-- Keeps an existing macro current; silent, and a no-op until the player made one.
+function macro.refresh()
+  if TrailScoutHistory and TrailScoutHistory.settings and TrailScoutHistory.settings.macroAuto == false then return end
+  macroWrite(false)
+end
+
+-- Quest log events come in bursts: one refresh a moment after the last one.
+function macro.refreshSoon()
+  if session.macroQueued or not C_Timer then return end
+  session.macroQueued = true
+  C_Timer.After(2, function()
+    session.macroQueued = nil
+    pcall(macro.refresh)
+  end)
+end
+
+function macro.command(arg)
+  if arg == "off" then
+    setSetting("macroAuto", false)
+    say(T("The Scout macro is no longer updated. /scout macro turns it back on."))
+    return
+  end
+  if arg == "attack" or arg == "noattack" then
+    setSetting("macroAttack", arg == "attack")
+    session.macroBody = nil
+  elseif arg ~= "" then
+    say(T("/scout macro [attack|noattack|off]: writes a macro named Scout that targets the mobs of your quests."))
+    return
+  end
+  setSetting("macroAuto", true)
+  local used, why = macroWrite(true)
+  if not used then
+    if why == "combat" then
+      say(T("Macros cannot be changed in combat; try again after the fight."))
+    elseif why == "full" then
+      say(T("No free macro slot: delete a character macro and try again."))
+    else
+      say(T("This client does not let addons write macros."))
+    end
+    return
+  end
+  if #used == 0 then
+    say(T("No quest mobs near you right now. The Scout macro fills in by itself when there are."))
+  else
+    say(string.format(T("Scout macro: %s."), table.concat(used, ", ")))
+  end
+  say(T("Drag the Scout macro from /macro to an action bar. It targets the nearest quest mob, marks it with a skull, pings it and attacks; it updates by itself outside combat."))
+end
+end
+
 -- A quest's open objectives as route points. Objectives close to each other (the same camp
 -- or field) share a stop, so a quest gets one stop per place it sends the player to.
 local function questPoints(db, questID)
@@ -2773,6 +3200,137 @@ local function routeCommand(arg)
   end
 end
 
+----------------------------------------------------------------------------------------
+-- "/scout share": the loaded route goes to the group.
+-- Party members with TrailScout receive every stop as an addon message and take it with
+-- "/scout share accept"; everyone else reads the current stop in party chat. Addon messages
+-- do not travel inside dungeons and raids on this client: share before going in.
+----------------------------------------------------------------------------------------
+
+share.PREFIX = "TrailScout"
+share.LABEL_BYTES = 150  -- a message holds 255 bytes: this leaves room for the other fields
+
+function share.register()
+  if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+    try(C_ChatInfo.RegisterAddonMessagePrefix, share.PREFIX)
+  end
+end
+
+-- Cuts text to a byte limit without splitting a UTF-8 letter, and drops the field separator.
+function share.clip(text, limit)
+  text = tostring(text or ""):gsub("[\t\r\n]", " ")
+  if #text <= limit then return text end
+  local cut = limit
+  while cut > 0 and text:byte(cut + 1) and text:byte(cut + 1) >= 128 and text:byte(cut + 1) < 192 do cut = cut - 1 end
+  return text:sub(1, cut)
+end
+
+function share.channel()
+  if not (IsInGroup and IsInGroup()) then return nil end
+  return IsInRaid and IsInRaid() and "RAID" or "PARTY"
+end
+
+-- The stop the player is on (or the first one) as a line anyone can read in chat.
+function share.stopLine(route)
+  local index = math.max(1, math.min(routeIndex or 1, #route.points))
+  local point = route.points[index]
+  local info = C_Map and try(C_Map.GetMapInfo, point.m)
+  local zone = info and plainText(info.name) or ("map " .. tostring(point.m))
+  return share.clip(string.format(T("TrailScout route \"%s\", stop %d of %d: %s %.1f, %.1f: %s"),
+    tostring(route.title), index, #route.points, zone, point.x, point.y, point.label), 250)
+end
+
+function share.send(quiet)
+  local route = routeData()
+  if not route then
+    say(T(NO_ROUTE_HELP))
+    return
+  end
+  local channel = share.channel()
+  if not channel then
+    say(T("you are not in a group: there is nobody to share the route with."))
+    return
+  end
+  local messages = { table.concat({ "R1", tostring(route.createdAt), #route.points, share.clip(route.title, 120) }, "\t") }
+  for index, point in ipairs(route.points) do
+    messages[#messages + 1] = table.concat({ "R2", tostring(route.createdAt), index, point.m,
+      string.format("%.1f", point.x), string.format("%.1f", point.y), point.kind or "poi",
+      share.clip(point.label, share.LABEL_BYTES) }, "\t")
+  end
+  local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+  if send then
+    -- Spaced out: the client drops addon messages sent in a burst.
+    for i, message in ipairs(messages) do
+      if C_Timer and i > 1 then
+        C_Timer.After((i - 1) * 0.2, function() try(send, share.PREFIX, message, channel) end)
+      else
+        try(send, share.PREFIX, message, channel)
+      end
+    end
+  end
+  if not quiet and SendChatMessage then try(SendChatMessage, share.stopLine(route), channel) end
+  say(string.format(T("route sent to your group (%d stops). Members with TrailScout take it with /scout share accept."), #route.points))
+end
+
+-- A message from the group: the route arrives one stop at a time and is offered when whole.
+function share.onMessage(text, channel, sender)
+  if channel ~= "PARTY" and channel ~= "RAID" then return end
+  text, sender = plainText(text), plainText(sender)
+  if not (text and sender) then return end
+  local who = sender:match("^[^-]+") or sender
+  if who == UnitName("player") then return end
+  local fields = {}
+  for field in (text .. "\t"):gmatch("(.-)\t") do fields[#fields + 1] = field end
+  session.shareIn = session.shareIn or {}
+  if fields[1] == "R1" and tonumber(fields[3]) then
+    session.shareIn[who] = { id = fields[2], count = tonumber(fields[3]), title = fields[4] or "", points = {}, got = 0 }
+  elseif fields[1] == "Q1" then
+    -- A ready check: answer with our own line, to the group channel, unseen in chat.
+    local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+    if send then try(send, share.PREFIX, "Q2\t" .. share.readyLine(), channel) end
+  elseif fields[1] == "Q2" and fields[2] then
+    say(fields[2])
+  elseif fields[1] == "R2" then
+    local incoming = session.shareIn[who]
+    local index, m, x, y = tonumber(fields[3]), tonumber(fields[4]), tonumber(fields[5]), tonumber(fields[6])
+    if not (incoming and incoming.id == fields[2] and index and m and x and y) then return end
+    if index < 1 or index > incoming.count or incoming.points[index] then return end
+    incoming.points[index] = { m = m, x = x, y = y, kind = (fields[7] or ""):match("^%a+$") or "poi",
+                               label = fields[8] or tostring(index) }
+    incoming.got = incoming.got + 1
+    if incoming.got == incoming.count then
+      session.shareIn[who] = nil
+      session.sharedRoute = { title = incoming.title, points = incoming.points, from = who }
+      say(string.format(T("%s shared a route: %s (%d stops). Type /scout share accept to follow it."), who, incoming.title, incoming.count))
+    end
+  end
+end
+
+function share.accept()
+  local shared = session.sharedRoute
+  if not shared then
+    say(T("nobody has shared a route with you in this session."))
+    return
+  end
+  session.sharedRoute = nil
+  local route = { title = shared.title, createdAt = date("%Y-%m-%d %H:%M:%S"), loop = false, imported = true,
+                  sharedBy = shared.from, points = shared.points }
+  local h = history()
+  h.importedRoute, h.routeSeen = route, route.createdAt
+  say(string.format(T("route from %s loaded: %s (%d stops)."), shared.from, route.title, #route.points))
+  routeStart(1, true)
+end
+
+function share.command(arg)
+  if arg == "accept" or arg == "aceptar" then
+    share.accept()
+  elseif arg == "quiet" or arg == "" then
+    share.send(arg == "quiet")
+  else
+    say(T("/scout share: send the loaded route to your group. /scout share quiet skips the party chat line; /scout share accept takes a route someone sent you."))
+  end
+end
+
 SLASH_TRAILSCOUTWHERE1 = "/whereis"
 SLASH_TRAILSCOUTWHERE2 = "/where"
 SLASH_TRAILSCOUTWHERE3 = "/donde"  -- former name, kept so old habits still work
@@ -2785,6 +3343,45 @@ local ALERT_LIMITS = {
   ammo = 400,           -- equipped ammo below this (two quiver stacks of 200)
   freeSlots = 2,        -- free bag slots at or below this
   durability = 25,      -- lowest equipped item durability (percent) below this
+  questsLeft = 3,       -- free quest log entries at or below this
+  projectileClass = 6,  -- item class ID of arrows and bullets
+  -- Pet food: warned at a vendor that sells it when the bags hold fewer than this. The game
+  -- does not say what an item feeds, so the vendor foods of each diet are listed (Classic's
+  -- vendor foods; one Forever added is simply not counted). Diet names come localized.
+  petFood = 20,
+  foods = {
+    meat = { 117, 2287, 3770, 3771, 4599, 8952 },
+    fish = { 787, 4592, 4593, 4594, 21552, 8957 },
+    bread = { 4540, 4541, 4542, 4544, 4601, 8950 },
+    cheese = { 2070, 414, 422, 1707, 3927, 8932 },
+    fungus = { 4604, 4605, 4606, 4607, 4608, 8948 },
+    fruit = { 4536, 4537, 4538, 4539, 4602, 8953 },
+  },
+  -- Drinks a vendor sells, warned like pet food for classes that use mana, below `drinks`.
+  drinks = 10,
+  water = { 159, 1179, 1205, 1708, 1645, 8766 },
+  manaless = { WARRIOR = true, ROGUE = true },
+  -- Bandages, for the ready check.
+  bandages = { 1251, 2581, 3530, 3531, 6450, 6451, 8544, 8545, 14529, 14530 },
+  -- Soul shards wanted when grouped: summons, healthstones and a soulstone go through them.
+  groupShards = 5,
+  -- Long self buffs by class, as rank 1 spell IDs (the client gives the localized name, and a
+  -- higher rank or a "Greater" version carries the same name). A group is missing when the
+  -- character knows one of its spells and has none of them up. Classic's spells: a spell
+  -- Forever dropped is never known, so it never warns.
+  buffs = {
+    HUNTER = { { 13165, 13163, 5118, 13159, 13161, 20043 } },                     -- an Aspect
+    SHAMAN = { { 324 } },                                                          -- Lightning Shield
+    PALADIN = { { 465, 7294, 19746, 19876, 19888, 19891 },                         -- an Aura
+                { 19740, 19742, 20217, 1038, 20911, 19977 } },                     -- a Blessing
+    WARLOCK = { { 687, 706 } },                                                    -- Demon Skin / Armor
+    PRIEST = { { 588 }, { 1243 } },                                                -- Inner Fire, Fortitude
+    MAGE = { { 168, 7302, 6117 }, { 1459 } },                                      -- an Armor, Arcane Intellect
+    DRUID = { { 1126 }, { 467 } },                                                 -- Mark of the Wild, Thorns
+  },
+  diets = { meat = "meat", carne = "meat", fish = "fish", pescado = "fish", bread = "bread", pan = "bread",
+            cheese = "cheese", queso = "cheese", fungus = "fungus", hongo = "fungus", hongos = "fungus",
+            fruit = "fruit", fruta = "fruit" },
   repeatSeconds = 300,
   -- Class supplies: { itemID, count below which to warn }. Only an item the character has
   -- carried in the last supplyDays is watched, so a spell not learned yet, a reagent Forever
@@ -2792,6 +3389,9 @@ local ALERT_LIMITS = {
   supplyDays = 7,
   supplies = {
     WARLOCK = { { 6265, 2 } },                                   -- Soul Shard
+    -- Bandages: a warrior has no heal of its own. Only the kinds it has carried are watched.
+    WARRIOR = { { 1251, 5 }, { 2581, 5 }, { 3530, 5 }, { 3531, 5 }, { 6450, 5 }, { 6451, 5 }, { 8544, 5 }, { 8545, 5 },
+                { 14529, 5 }, { 14530, 5 } },
     ROGUE = { { 5140, 3 }, { 5530, 3 } },                        -- Flash Powder, Blinding Powder
     SHAMAN = { { 17030, 2 } },                                   -- Ankh
     MAGE = { { 17031, 2 }, { 17032, 2 }, { 17020, 5 }, { 17056, 2 } },  -- runes, Arcane Powder, Light Feather
@@ -2801,7 +3401,6 @@ local ALERT_LIMITS = {
     PALADIN = { { 17033, 2 }, { 21177, 10 } },                   -- Symbol of Divinity, Symbol of Kings
   },
 }
-local PROJECTILE_CLASS = 6  -- item class ID of arrows and bullets
 local alertState = {}
 
 local function alertSettings()
@@ -2814,11 +3413,13 @@ end
 local ALERT_SETTING = {
   ammo = "alert_ammo", petDead = "alert_pet", petUnhappy = "alert_pet", petContent = "alert_pet",
   petMissing = "alert_pet", bags = "alert_bags", durability = "alert_durability", talents = "alert_talents",
+  petFood = "alert_pet", questLog = "alert_quests", drinks = "alert_ammo", imbue = "alert_buffs",
+  shield = "alert_buffs", demon = "alert_pet",
 }
 
 -- `once`: warn a single time while the condition lasts, instead of repeating.
 local function alert(key, active, text, once)
-  local switch = ALERT_SETTING[key] or (key:find("^supply") and "alert_ammo")
+  local switch = ALERT_SETTING[key] or (key:find("^supply") and "alert_ammo") or (key:find("^buff") and "alert_buffs")
   if switch and not setting(switch) then active = false end
   if not active then
     alertState[key] = nil
@@ -2849,7 +3450,7 @@ local function ammoCounts()
     for slot = 1, slots do
       local info = C_Container and try(C_Container.GetContainerItemInfo, bag, slot)
       local id, count = info and info.itemID, info and info.stackCount
-      if id and count and itemClassID(id) == PROJECTILE_CLASS then
+      if id and count and itemClassID(id) == ALERT_LIMITS.projectileClass then
         total = total + count
         byItem[id] = (byItem[id] or 0) + count
         if id == equippedID then equipped = equipped + count end
@@ -2861,6 +3462,215 @@ local function ammoCounts()
     if id ~= equippedID and count > other then otherID, other = id, count end
   end
   return equippedID, equipped, total, otherID, other
+end
+
+-- At a vendor that sells what the pet eats, with little of it in the bags: say so before
+-- the player walks away. Shares the pet switch.
+function remind.petFood()
+  if playerClass() ~= "HUNTER" or not UnitExists("pet") or not alertSettings().enabled then return end
+  local diet = C_PetInfo and try(C_PetInfo.GetPetFoodTypes)
+  if type(diet) ~= "table" then diet = { try(GetPetFoodTypes) } end
+  local eats = {}
+  for _, food in ipairs(diet) do
+    local kind = type(food) == "string" and ALERT_LIMITS.diets[fold(food)]
+    for _, id in ipairs(ALERT_LIMITS.foods[kind] or {}) do eats[id] = true end
+  end
+  if not next(eats) then return end
+  local have = 0
+  for bag = 0, 4 do
+    local slots = (C_Container and try(C_Container.GetContainerNumSlots, bag)) or try(GetContainerNumSlots, bag) or 0
+    for slot = 1, slots do
+      local info = C_Container and try(C_Container.GetContainerItemInfo, bag, slot)
+      if info and eats[info.itemID] then have = have + (info.stackCount or 1) end
+    end
+  end
+  if have >= ALERT_LIMITS.petFood then return end
+  -- The dearest food on sale is the highest-level one.
+  local best, bestPrice
+  for i = 1, (try(GetMerchantNumItems) or 0) do
+    local link = try(GetMerchantItemLink, i)
+    local _, _, price = try(GetMerchantItemInfo, i)
+    if link and eats[itemIdFromLink(link)] and (price or 0) >= (bestPrice or 0) then best, bestPrice = link, price or 0 end
+  end
+  if best then
+    alert("petFood", true, string.format(T("Pet food is low (%d left): this vendor sells %s."), have, itemNameFromLink(best) or best))
+  end
+end
+
+-- Same at a vendor that sells water, for a class that drinks.
+function remind.drinks()
+  if ALERT_LIMITS.manaless[playerClass()] or not alertSettings().enabled then return end
+  local sells = {}
+  for _, id in ipairs(ALERT_LIMITS.water) do sells[id] = true end
+  local best, bestPrice
+  for i = 1, (try(GetMerchantNumItems) or 0) do
+    local link = try(GetMerchantItemLink, i)
+    local _, _, price = try(GetMerchantItemInfo, i)
+    if link and sells[itemIdFromLink(link)] and (price or 0) >= (bestPrice or 0) then best, bestPrice = link, price or 0 end
+  end
+  if not best then return end
+  local have = remind.count(ALERT_LIMITS.water)
+  -- Conjured water counts too: any drink the mage made is not on the vendor list, so only
+  -- warn when the bags hold none of the vendor kinds and the character is past the first levels.
+  if have < ALERT_LIMITS.drinks and UnitLevel("player") >= 5 then
+    alert("drinks", true, string.format(T("Drinks are low (%d left): this vendor sells %s."), have, itemNameFromLink(best) or best))
+  end
+end
+
+-- How many of the listed items the bags hold.
+function remind.count(ids)
+  local wanted, have = {}, 0
+  for _, id in ipairs(ids) do wanted[id] = true end
+  for bag = 0, 4 do
+    local slots = (C_Container and try(C_Container.GetContainerNumSlots, bag)) or try(GetContainerNumSlots, bag) or 0
+    for slot = 1, slots do
+      local info = C_Container and try(C_Container.GetContainerItemInfo, bag, slot)
+      if info and wanted[info.itemID] then have = have + (info.stackCount or 1) end
+    end
+  end
+  return have
+end
+
+-- Names of the spells in the spellbook, read at most once a minute.
+function remind.knownSpells()
+  local now = GetTime()
+  if not session.known or now - session.knownAt > 60 then
+    local known = {}
+    for _, tab in ipairs(getSpellbook()) do
+      for _, spell in ipairs(tab.spells) do
+        local name = plainText(spell.name)
+        if name then known[name] = true end
+      end
+    end
+    session.known, session.knownAt = known, now
+  end
+  return session.known
+end
+
+-- Class reminders beyond supplies: a long self buff that dropped, a shaman's weapon with no
+-- imbue, a warlock with no demon, a tank with no shield. Out of combat only: in a fight the
+-- player has other things to press, and aura data can be restricted.
+function remind.class(class, inCombat, dead)
+  local away = (IsResting and IsResting()) or (IsMounted and IsMounted()) or (UnitOnTaxi and UnitOnTaxi("player"))
+  local idle = not inCombat and not dead and not away
+
+  local groups = ALERT_LIMITS.buffs[class]
+  if groups then
+    local up = {}
+    for _, aura in ipairs(getAuras("player", "HELPFUL")) do
+      local name = plainText(aura.name)
+      if name then up[#up + 1] = name end
+    end
+    local known = idle and remind.knownSpells() or {}
+    for index, group in ipairs(groups) do
+      local label, missing = nil, true
+      for _, id in ipairs(group) do
+        local name = plainText(spellName(id))
+        if name then
+          if known[name] and not label then label = name end
+          for _, auraName in ipairs(up) do
+            -- "Greater Blessing of Might" carries "Blessing of Might": a plain find covers both.
+            if auraName:find(name, 1, true) then missing = false end
+          end
+        end
+      end
+      alert("buff" .. index, idle and label ~= nil and missing, label and string.format(T("%s is not up: cast it."), label))
+    end
+  end
+
+  if class == "SHAMAN" then
+    local imbued = try(GetWeaponEnchantInfo)
+    local armed = try(GetInventoryItemLink, "player", 16) ~= nil
+    alert("imbue", idle and armed and UnitLevel("player") >= 10 and imbued ~= nil and not isTrue(imbued),
+      T("Your weapon has no imbue: cast a weapon enchant."))
+  end
+
+  if class == "WARLOCK" then
+    alert("demon", idle and UnitLevel("player") >= 10 and not UnitExists("pet"), T("No demon out: summon one."))
+  end
+
+  if class == "WARRIOR" or class == "PALADIN" then
+    local role = classRole()
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local offhand = try(GetInventoryItemLink, "player", 17)
+    local shield = offhand and select(9, try(getInfo, offhand)) == "INVTYPE_SHIELD"
+    alert("shield", idle and role and role.key == "tank" and IsInGroup and IsInGroup() and not shield,
+      T("You are set as tank and have no shield equipped."))
+  end
+end
+
+-- A quest that lets the player pick a reward: say which one is the upgrade, or, when none
+-- is, which sells for the most. Shares the loot advice switch.
+function remind.questReward(attempt)
+  if not (hasWeights() and setting("lootAdvice")) then return end
+  local count = try(GetNumQuestChoices) or 0
+  if count < 2 then return end
+  local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local best, bestDelta, rich, richPrice
+  for i = 1, count do
+    local link = try(GetQuestItemLink, "choice", i)
+    local e = link and evaluateItem(link)
+    if not e then
+      -- Item data not loaded yet: look again in a moment, a few times at most.
+      if C_Timer and (attempt or 0) < 4 then
+        C_Timer.After(0.5, function() pcall(remind.questReward, (attempt or 0) + 1) end)
+      end
+      return
+    end
+    if e.delta and not e.equipped and e.delta > (bestDelta or 0.5) then best, bestDelta = link, e.delta end
+    local price = select(11, try(getInfo, link)) or 0
+    if price > (richPrice or -1) then rich, richPrice = link, price end
+  end
+  if best then
+    say(string.format(T("Quest reward: take %s (upgrade, +%.1f points)."), best, bestDelta))
+  elseif rich then
+    local coins = string.format("%dg %ds %dc", math.floor(richPrice / 10000), math.floor(richPrice / 100) % 100, richPrice % 100)
+    say(string.format(T("Quest reward: none is an upgrade for you. %s sells for the most (%s)."), rich, coins))
+  end
+end
+
+-- "/scout ready": one line on what this character is short of before a dungeon, said in
+-- party chat. Members with TrailScout answer with their own line, shown only to who asked.
+function share.readyLine()
+  local class = playerClass()
+  local u = getUpkeep()
+  local parts, short = {}, false
+  local function add(text, low)
+    parts[#parts + 1] = low and (text .. " (!)") or text
+    short = short or low
+  end
+  add(string.format(T("gear %d%%"), u.lowestDurability), u.lowestDurability < 50)
+  add(string.format(T("bags %d free"), u.freeSlots), u.freeSlots < 6)
+  if class == "HUNTER" then
+    local _, equipped = ammoCounts()
+    add(string.format(T("ammo %d"), equipped), equipped < 600)
+  end
+  for _, supply in ipairs(ALERT_LIMITS.supplies[class] or {}) do
+    local seen = (history().supplies or {})[supply[1]]
+    if seen and seen.name and class ~= "WARRIOR" then
+      local have = remind.count({ supply[1] })
+      local want = supply[1] == 6265 and ALERT_LIMITS.groupShards or supply[2]
+      add(string.format("%s %d", seen.name, have), have < want)
+    end
+  end
+  if not ALERT_LIMITS.manaless[class] then
+    local water = remind.count(ALERT_LIMITS.water)
+    add(string.format(T("drinks %d"), water), water < ALERT_LIMITS.drinks)
+  end
+  local bandages = remind.count(ALERT_LIMITS.bandages)
+  add(string.format(T("bandages %d"), bandages), bandages < 5 and ALERT_LIMITS.manaless[class] or false)
+  local name = plainText(UnitName("player")) or "?"
+  return share.clip(string.format("%s: %s%s", name, table.concat(parts, ", "), short and "" or (" - " .. T("ready"))), 240)
+end
+
+function share.ready(quiet)
+  local line = share.readyLine()
+  local channel = share.channel()
+  say(line)
+  if not channel then return end
+  if not quiet and SendChatMessage then try(SendChatMessage, "TrailScout: " .. line, channel) end
+  local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+  if send then try(send, share.PREFIX, "Q1", channel) end
 end
 
 local function checkAlerts()
@@ -2921,6 +3731,7 @@ local function checkAlerts()
     local now = time()
     for _, supply in ipairs(supplies) do
       local id, low = supply[1], supply[2]
+      if id == 6265 and IsInGroup and IsInGroup() then low = ALERT_LIMITS.groupShards end
       local count = counts[id] or 0
       if count > 0 then h.supplies[id] = { name = names[id] or (h.supplies[id] and h.supplies[id].name), at = now } end
       local seen = h.supplies[id]
@@ -2931,9 +3742,29 @@ local function checkAlerts()
     end
   end) end
 
+  pcall(remind.class, class, inCombat, dead)
+
   local points = unspentTalentPoints()
   alert("talents", points > 0 and not inCombat and not dead,
     string.format(T("%d unspent talent point(s): open the talent window."), points))
+
+  -- Quest log close to its cap, once per time it fills up, naming the gray quests: those
+  -- pay the least and are the ones to drop.
+  pcall(function()
+    local size = getQuestLogSize()
+    if not (size.count and size.max) then return end
+    local grays = {}
+    local range = try(GetQuestGreenRange, "player") or 8
+    for _, quest in ipairs(getQuestLog()) do
+      if quest.title and type(quest.level) == "number" and not quest.complete
+          and quest.level > 0 and quest.level + range < UnitLevel("player") and #grays < 4 then
+        grays[#grays + 1] = quest.title
+      end
+    end
+    local hint = #grays > 0 and string.format(T(" Low-level quests you could drop: %s."), table.concat(grays, ", ")) or ""
+    alert("questLog", size.max - size.count <= ALERT_LIMITS.questsLeft and not inCombat,
+      string.format(T("Quest log almost full (%d/%d).%s"), size.count, size.max, hint), true)
+  end)
 
   local u = getUpkeep()
   alert("bags", u.freeSlots <= ALERT_LIMITS.freeSlots,
@@ -2995,6 +3826,9 @@ local HELP_LINES = {
   "/scout weights: show or set the stat weights used for loot advice and tooltips.",
   "/scout alerts [on|off]: warnings for bags, durability, talent points, and ammo and pet for hunters.",
   "/scout route [next|<n>|clear]: walk the loaded route, one TomTom waypoint per stop. /scout import <TSR1 line>: load the route an AI chat gave you.",
+  "/scout share: sends the loaded route to your group; members with TrailScout take it with /scout share accept, everyone else sees the current stop in party chat.",
+  "/scout ready: says in party chat what you are short of before a dungeon (gear, bags, supplies, drinks); members with TrailScout answer with theirs.",
+  "/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it.",
   "/scout addons: loaded addons that do the same job.",
   "/scout config: a window with every switch and the full help (also on the minimap button).",
   "Privacy: the snapshot and the copy box include names of party members, friends, guild and communities. It stays on your computer until you paste or share it.",
@@ -3080,7 +3914,9 @@ local OPTION_CHECKS = {
   { key = "alert_bags", label = "Bags almost full", indent = true },
   { key = "alert_durability", label = "Gear about to break", indent = true },
   { key = "alert_talents", label = "Unspent talent points", indent = true },
+  { key = "alert_quests", label = "Quest log almost full", indent = true },
   { key = "alert_ammo", label = "Low ammo or class supplies (shards, reagents)", indent = true },
+  { key = "alert_buffs", label = "Class buff, weapon imbue or shield missing", indent = true },
   { key = "alert_pet", label = "Pet dead, missing or unhappy (hunters)", indent = true },
   { key = "lootAdvice", label = "NEED / GREED advice in chat when a loot roll starts" },
   { key = "tooltip", label = "Score line on gear tooltips" },
@@ -3599,6 +4435,21 @@ command = function(msg)
   local routeArg = lower:match("^route%s*(.*)$") or lower:match("^ruta%s*(.*)$")
   if routeArg then
     routeCommand(routeArg)
+    return
+  end
+  local readyArg = lower:match("^ready%s*(.*)$") or lower:match("^listo%s*(.*)$")
+  if readyArg then
+    share.ready(readyArg == "quiet")
+    return
+  end
+  local shareArg = lower:match("^share%s*(.*)$") or lower:match("^compartir%s*(.*)$")
+  if shareArg then
+    share.command(shareArg)
+    return
+  end
+  local macroArg = lower:match("^macro%s*(.*)$")
+  if macroArg then
+    macro.command(macroArg)
     return
   end
   local weightsArg = lower:match("^weights%s*(.*)$") or lower:match("^pesos%s*(.*)$")

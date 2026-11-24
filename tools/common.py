@@ -333,6 +333,18 @@ def client_name(label):
     return label.split(" / ")[-1]
 
 
+_client_cache = None
+
+
+def client_cache():
+    """The game client's own quest and creature cache (tools/wdb.py), read once per run."""
+    global _client_cache
+    if _client_cache is None:
+        import wdb
+        _client_cache = wdb.load(config.WOW_DIR)
+    return _client_cache
+
+
 def quest_name(Q, qid):
     q = Q["quests"].get(qid)
     return both(q["name"], q["name_es"]) if q else f"quest {qid}"
