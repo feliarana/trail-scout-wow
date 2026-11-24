@@ -48,6 +48,12 @@ as this routine:
 2. Before planning, check the snapshot for: friends online and where they are (never plan
    around someone offline or far away), rested XP, and the NPC and location of every quest
    ready to turn in so none gets lost.
+   Read the death lines and the *Mobs seen here* section too: they are what the game showed
+   (level, rank, health, what was attacking at each death), not the quest database's Classic
+   numbers. Do not send the player back solo to mobs that killed them or that sit three or
+   more levels above; enemy nameplates must be on for the addon to see every attacker.
+   In a group, quests marked `also on it:` are shared with those party members: plan those
+   first, and after drawing a group route tell the player to type `/scout share`.
 3. Read the *Bank, mail and other characters* section: quest items the player already owns
    away from their bags save a farming stop (plan the bank or mailbox visit instead), and mail
    close to expiring has to be collected. When the section says there is no data, the
@@ -74,6 +80,11 @@ as this routine:
    `/scout route`.
 8. Use `tools/guide.py <questID>` for quest details and `tools/inventory.py` for what to sell,
    auction or keep.
+   `tools/guide.py` also prints a *Client cache* block when the game client itself holds the
+   quest (`Cache/WDB`, read by `tools/wdb.py`): its level, what it asks for and the reward
+   choices, exactly as the server sent them. Where it differs from the quest database the
+   client is right; name an item as the player's quest log shows it. The cache covers only
+   quests and creatures this player has met and has no creature levels.
 9. Look up game facts (quest rewards, item stats, zones) in current WoW Forever sources and
    say which ones you could not verify. Forever changes Classic in places, so Classic data is
    a fallback, labelled as such. Useful open sources: forever-xp.com (leveling routes with
@@ -118,8 +129,8 @@ English or the client language (`17`, `barrens`, `"Mil Agujas"`).
 
 | Script | Purpose |
 |---|---|
-| `tools/analyze.py [--char NAME] [zone …]` | Character summary, where talent and perk points can go, professions, bank and mail, turn-ins, progress, unlocks, available quests |
-| `tools/guide.py [--char NAME] <questID …>` | Start, turn-in, text, objectives with levels, ELITE and spawn clusters; for a bought item, who sells it in the player's zone and the turn-in zone |
+| `tools/analyze.py [--char NAME] [zone …]` | Character summary, recent deaths with their attackers, mobs seen in the zone, where talent and perk points can go, professions, bank and mail, turn-ins, progress, unlocks, available quests |
+| `tools/guide.py [--char NAME] <questID …>` | Start, turn-in, text, objectives with levels, ELITE and spawn clusters; what the game showed for a mob the player already met (`seen in game`); what the client's own cache holds for the quest (objectives, reward choices) and where the database differs; for a bought item, who sells it in the player's zone and the turn-in zone |
 | `tools/route_check.py [--char NAME] ZONE:X,Y …` | Distance of each logged quest to a route, and XP at the current level |
 | `tools/quest_value.py [--char NAME]` | Every logged quest ranked by estimated XP per minute, with minutes, quest XP and kill XP; other zones are timed from arriving there |
 | `tools/map_route.py [--char NAME] [--addon \| --tomtom] [QUESTID \| turnin:QUESTID \| ZONE:X,Y=label …]` | Numbered route for the in-game map. No stops = the whole current zone with its quest chains: logged quests, what their turn-ins unlock and new quests to pick up, in dependency order (`--no-chains`, `--no-accept` to limit it). With stops: just those, turn-ins last. `--addon` writes it for `/scout route`; writes to `$WOW_AI_MAP_FILE` when set |

@@ -76,6 +76,9 @@ for another, so get those two yourself.
 | `/scout help` | Every command, explained in chat. |
 | `/whereis <npc \| object \| party member>` | Finds it: distance, arrow and a link to see it on the world map. `/whereis` alone uses your target, `/whereis map` opens the map again. |
 | `/scout route` | Start (or resume) the loaded route. `/scout route next` moves on, `/scout route clear` removes it. |
+| `/scout share` | Send the loaded route to your group. Members with TrailScout take it with `/scout share accept`; the rest see the current stop in party chat. |
+| `/scout ready` | Before a dungeon: says in party chat what you are short of; members with TrailScout answer with theirs. |
+| `/scout macro` | Writes a macro named Scout that targets, marks and attacks the mobs of your quests, and keeps it current. Drag it from `/macro` to a bar. |
 | `/scout import <TSR1 line>` | Load the route an AI chat gave you (same as the box on the Start page). |
 | `/scout <item link>` | NEED or GREED for that item. |
 | `/scout weights` | Show or set the stat weights behind the loot advice. |
@@ -94,7 +97,9 @@ Full reference, with every detail: [addon README](addon/TrailScout/README.md).
 | Online friends, guild and communities in the summary | yes | yes |
 | Alerts: bags almost full, low durability, unspent talent points | yes | yes |
 | Alerts: ammo and pet | yes | — |
-| Alerts: class supplies running low (soul shards, ankhs, runes, candles, seeds, symbols, powders) | — | yes, except warriors |
+| Alerts: class supplies running low (soul shards, ankhs, runes, candles, seeds, symbols, powders, bandages for warriors) | — | yes |
+| Alerts: class buff, weapon imbue, demon or shield missing; drinks low at a vendor | Aspect | yes |
+| `/scout ready` group check and `/scout share` route sharing | yes | yes |
 | Loot NEED / GREED advice and tooltip score | yes | yes: pick your role (damage, healer, tank) on the Settings page |
 
 Every class comes with stat weights for each of its roles. Outside hunters they are

@@ -3,6 +3,18 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## TrailScout 1.11.0
+
+- `/scout macro` writes a macro named Scout that targets the mobs of your open quests near you, marks the one it finds with a skull, pings it and attacks. Drag it to a bar once: it rewrites itself as your quests and position change, never in combat. `/scout macro noattack` only targets and marks.
+- `/scout share` sends the loaded route to your party. Members with TrailScout take it with `/scout share accept`; everyone else reads the current stop, with zone and coordinates, in party chat.
+- `/scout ready` says in party chat what you are short of before a dungeon (gear, bags, ammo or class supplies, drinks, bandages). Members with TrailScout answer with their own line, shown only to you.
+- Deaths now record what killed you: the game's own death recap (who landed the last hits, with what and for how much) and the mobs that were on you or your pet. Turn enemy nameplates on to catch every attacker.
+- Every mob you target or fight is kept with the level range, rank and health the game shows. The quest database has Classic's numbers and nothing for Forever's new mobs.
+- New reminders: pet food low at a vendor that sells what your pet eats, drinks low at a vendor that sells water, quest log almost full (naming the gray quests you could drop), a long class buff that dropped, a shaman weapon with no imbue, a warlock with no demon, a tank with no shield, bandages running low for warriors, and more soul shards wanted once a warlock is grouped.
+- A quest that lets you pick a reward now gets a chat line saying which choice is the upgrade for you, or which one sells for the most when none is.
+- The snapshot lists, for each quest, the party members who have it too. The game answers this for anyone in your party; they do not need the addon.
+- Offline tools: `tools/guide.py` shows what the game client's own cache holds for a quest (level, what it asks for, reward choices) and where the quest database differs, and what you saw in game for its mobs. `tools/analyze.py` lists recent deaths with their cause and the mobs seen in your zone, hardest first.
+
 ## TrailScout 1.10.0
 
 - New reminders for the classes that carry supplies: warlocks (Soul Shards), shamans (Ankh), mages (runes, Arcane Powder, Light Feather), priests (candles, Light Feather), druids (seeds, Wild Berries, Wild Thornroot), paladins (Symbols) and rogues (Flash Powder, Blinding Powder). You are told once when one runs low and once when it runs out.

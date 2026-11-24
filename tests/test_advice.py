@@ -106,5 +106,59 @@ class ProfessionTest(unittest.TestCase):
         self.assertIn("open the profession window once", lines[1])
 
 
+class MobBookTest(unittest.TestCase):
+    HIST = {
+        "mobs": {
+            "Crushridge Mauler": {"min": 38, "max": 39, "elite": "elite", "hp": 4200, "id": 2254, "zone": "Alterac Mountains"},
+            "Mountain Lion": {"min": 33, "max": 34, "hp": 1500, "zone": "Alterac Mountains"},
+            "Syndicate Sentry": {"min": 36, "max": 36, "zone": "Alterac Mountains"},
+            "Highland Strider": {"min": 30, "max": 31, "zone": "Arathi Highlands"},
+            "Araj": {"skull": True, "zone": "Alterac Mountains"},
+        },
+        "deaths": [
+            {"at": "2026-11-23 22:50", "zone": "Alterac Mountains", "subZone": "Crushridge Hold", "x": 49.68, "y": 40.07,
+             "level": 34, "grouped": True, "killer": "Crushridge Mauler", "killerLevel": 38,
+             "attackers": [{"name": "Crushridge Mauler", "level": 38, "elite": "elite", "n": 2},
+                           {"name": "Mountain Lion", "level": 33}]},
+            {"at": "2026-11-23 22:58", "zone": "Alterac Mountains", "level": 34, "killer": "Gankerino",
+             "killerIsPlayer": True, "killerLevel": -1},
+            {"at": "2026-11-23 23:02", "zone": "Alterac Mountains", "level": 34},
+        ],
+    }
+
+    def test_deaths_say_what_was_attacking(self):
+        lines = advice.death_lines(self.HIST["deaths"])
+        self.assertEqual(lines[0], "  2026-11-23 22:50 Alterac Mountains / Crushridge Hold 49.7,40.1 — "
+                                   "Crushridge Mauler 38 ELITE x2, Mountain Lion 33 [grouped]")
+        self.assertIn("Gankerino (player) ?? (target at death)", lines[1])
+        self.assertTrue(lines[2].endswith("cause not recorded"))
+        self.assertEqual(len(advice.death_lines(self.HIST["deaths"], limit=2)), 2)
+
+    def test_death_recap_names_the_killing_blow(self):
+        death = {"at": "2026-11-24 10:00", "zone": "Alterac Mountains", "level": 34, "killer": "Jailor Borhuin",
+                 "killerLevel": 37, "killerFrom": "recap",
+                 "recap": [{"source": "Jailor Borhuin", "spell": "Strike", "amount": 412}, {"source": "Syndicate Sentry", "amount": 118}],
+                 "attackers": [{"name": "Jailor Borhuin", "level": 37}, {"name": "Syndicate Sentry", "level": 36, "n": 2}]}
+        self.assertEqual(advice.death_lines([death]), [
+            "  2026-11-24 10:00 Alterac Mountains — killed by Jailor Borhuin 37 (Strike 412); also on you: Syndicate Sentry 36 x2"])
+        pvp = {"at": "2026-11-24 10:05", "zone": "Arathi Highlands", "recap": [{"source": "Gankerino", "player": True, "amount": 900}]}
+        self.assertEqual(advice.death_lines([pvp]), ["  2026-11-24 10:05 Arathi Highlands — killed by Gankerino (player) (900)"])
+
+    def test_mobs_of_the_zone_are_ranked_and_flagged(self):
+        lines = advice.mob_lines(self.HIST, 34, {"Alterac Mountains"})
+        self.assertEqual(lines[0], "  Crushridge Mauler — lvl 38-39 ELITE, 4200 HP !! was on you in 1 death, 3+ levels above you")
+        self.assertEqual(lines[1], "  Mountain Lion — lvl 33-34, 1500 HP !! was on you in 1 death")
+        self.assertEqual(lines[2], "  Araj — lvl ?? !! 3+ levels above you")
+        self.assertEqual(lines[3], "  Syndicate Sentry — lvl 36")
+        self.assertEqual(len(lines), 4)  # the Arathi mob is another zone
+        self.assertEqual(advice.mob_lines({}, 34, {"Alterac Mountains"}), [])
+
+    def test_book_by_npc_id_for_the_quest_guide(self):
+        seen = advice.seen_by_id(self.HIST)
+        self.assertEqual(list(seen), [2254])
+        self.assertEqual(advice.fmt_seen(seen[2254]), "lvl 38-39 ELITE, 4200 HP")
+        self.assertEqual(seen[2254]["name"], "Crushridge Mauler")
+
+
 if __name__ == "__main__":
     unittest.main()

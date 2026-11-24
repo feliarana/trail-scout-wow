@@ -32,6 +32,21 @@ function withAddon(setup, body) {
   exec(L, body, "test");
 }
 
+// Like withAddon, but returns the string the test left in the global EXPORT, so one VM's
+// output (messages a player sent) can be fed to another VM (the player who receives them).
+function withAddonExport(setup, body) {
+  const L = lauxlib.luaL_newstate();
+  lualib.luaL_openlibs(L);
+  exec(L, fs.readFileSync(STUB, "utf8"), "wow_stub.lua");
+  exec(L, setup || "", "setup");
+  exec(L, fs.readFileSync(ADDON, "utf8"), "TrailScout.lua");
+  exec(L, body, "test");
+  lua.lua_getglobal(L, to_luastring("EXPORT"));
+  const out = lua.lua_tojsstring(L, -1);
+  lua.lua_pop(L, 1);
+  return out;
+}
+
 // Shared Lua helpers: log in and let the first snapshot, welcome line and alert check run.
 const LOGIN = `
   local function login()
@@ -177,7 +192,7 @@ test("/scout help lists the commands, in the client language", () => {
   withAddon(ONE_ITEM, LOGIN + `
     slash("help")
     assert(STUB.said("/scout weights") and STUB.said("/whereis") and STUB.said("Privacy:"))
-    assert(#STUB.chat == 12, "help should be twelve lines for a class with weights, got " .. #STUB.chat)
+    assert(#STUB.chat == 15, "help should be fifteen lines for a class with weights, got " .. #STUB.chat)
     assert(STUB.said("/scout config"))
     assert(STUB.said("/scout route"))
     assert(STUB.said("Questie not installed or disabled, TomTom not installed or disabled"))
@@ -989,7 +1004,7 @@ test("/scout config opens a window with a switch per feature and the help", () =
     local frame = TrailScoutOptionsFrame
     assert(frame and frame.shown, "the window did not open")
     assert(frame.pages.settings.shown and not frame.pages.help.shown, "it must open on the settings page")
-    for _, key in ipairs({ "alerts", "alert_bags", "alert_durability", "alert_talents", "alert_ammo", "alert_pet",
+    for _, key in ipairs({ "alerts", "alert_bags", "alert_durability", "alert_talents", "alert_quests", "alert_ammo", "alert_buffs", "alert_pet",
                            "lootAdvice", "tooltip", "minimap", "floating" }) do
       assert(frame.checks[key], "no switch for " .. key)
       assert(frame.checks[key].checked == true, key .. " must start switched on")
@@ -1242,5 +1257,609 @@ test("floating button: shown at login, opens the window, remembers where it was 
     STUB.click(TrailScoutOptionsFrame.checks.floating)
     assert(not button.shown and TrailScoutHistory.settings.floating == false)
     assert(TrailScoutMinimapButton.shown, "hiding one launcher must not hide the other")
+  `);
+});
+
+// A hunter with two kill quests placed by Questie, a collect quest and a quest Questie
+// does not know (a Forever one), whose mob comes from the log text.
+const MACRO_QUESTS = `
+  STUB.installQuestie()
+  STUB.questie.npcs[10] = { name = "Boulderfist Ogre", zone = 45, x = 34, y = 45, dist = 300 }
+  STUB.questie.npcs[11] = { name = "Boulderfist Enforcer", zone = 45, x = 33, y = 45, dist = 120 }
+  STUB.questie.npcs[12] = { name = "Highland Strider", zone = 45, x = 44, y = 47, dist = 800 }
+  STUB.questie.npcs[13] = { name = "Daggerspine Siren", zone = 267, x = 60, y = 75, dist = 9000 }
+  STUB.questie.quests[676] = { name = "The Hammer May Fall", objectives = { { { 10 }, { 11 } } } }
+  STUB.questie.quests[672] = { name = "Raising Spirits", objectives = { nil, nil, { { 500 } } } }
+  STUB.questie.items[500] = { name = "Highland Raptor Eye", npcDrops = { 12 } }
+  STUB.questie.quests[515] = { name = "Elixir of Agony", objectives = { { { 13 } } } }
+  STUB.quests = {
+    { id = 676, title = "The Hammer May Fall", level = 32 },
+    { id = 672, title = "Raising Spirits", level = 34 },
+    { id = 515, title = "Elixir of Agony", level = 30 },
+    { id = 96988, title = "Source of Power", level = 33,
+      objectives = { { text = "0/6 Fragmented Sentry", type = "monster", finished = false } } },
+  }
+`;
+
+test("/scout macro: writes a macro with the nearby quest mobs, nearest one winning", () => {
+  withAddon(ONE_ITEM + MACRO_QUESTS, LOGIN + `
+    login()
+    slash("macro")
+    local macro = STUB.macros[1]
+    assert(macro and macro.name == "Scout" and macro.perCharacter == true)
+    assert(#macro.body <= 255, "macro too long: " .. #macro.body)
+    assert(macro.body == table.concat({
+      "/cleartarget",
+      "/tar Fragmented Sentry",   -- from the log text: Questie has no data, so it goes last
+      "/tar Highland Strider",    -- drops the quest item
+      "/tar Boulderfist Ogre",
+      "/tar Boulderfist Enforcer", -- nearest: the last /tar wins
+      "/cleartarget [dead]",
+      "/tm [exists,nodead] !8",
+      "/ping [@target,exists,nodead] Ping",
+      "/startattack [exists,nodead]",
+      "/petattack [exists,nodead]",
+    }, "\\n"), macro.body)
+    assert(not macro.body:find("Daggerspine"), "a mob far away got a line")
+    assert(STUB.chat[#STUB.chat - 1]:find("Boulderfist Enforcer, Boulderfist Ogre", 1, true))
+  `);
+});
+
+test("/scout macro: follows the quest log, stays out of combat, and can be switched off", () => {
+  withAddon(ONE_ITEM + MACRO_QUESTS, LOGIN + `
+    login()
+    STUB.fire("QUEST_LOG_UPDATE")
+    STUB.advance(30)
+    assert(#STUB.macros == 0, "a macro was made before the player asked for one")
+    slash("macro")
+
+    -- A finished quest drops its mobs, but not while fighting.
+    STUB.quests[1].complete = true
+    STUB.inCombat = true
+    STUB.fire("QUEST_LOG_UPDATE")
+    STUB.advance(30)
+    assert(STUB.macros[1].body:find("Boulderfist Ogre", 1, true), "macro changed in combat")
+    slash("macro")
+    assert(STUB.chat[#STUB.chat]:find("combat", 1, true))
+    STUB.inCombat = false
+    STUB.fire("QUEST_LOG_UPDATE")
+    STUB.advance(3)
+    assert(not STUB.macros[1].body:find("Boulderfist", 1, true), STUB.macros[1].body)
+    assert(STUB.macros[1].body:find("/tar Highland Strider", 1, true))
+
+    -- Nothing changed: the macro is not rewritten.
+    local edits = STUB.macroEdits
+    STUB.advance(60)
+    assert(STUB.macroEdits == edits, "macro rewritten with the same text")
+
+    slash("macro noattack")
+    assert(not STUB.macros[1].body:find("attack", 1, true))
+    assert(STUB.macros[1].body:find("/tm [exists,nodead] !8", 1, true))
+
+    slash("macro off")
+    STUB.quests[2].complete = true
+    STUB.fire("QUEST_LOG_UPDATE")
+    STUB.advance(30)
+    assert(STUB.macros[1].body:find("Highland Strider", 1, true), "macro updated while switched off")
+  `);
+});
+
+test("/scout macro: long lists are cut to the macro size, and it works without Questie", () => {
+  withAddon(ONE_ITEM + `
+    STUB.player.class = "WARRIOR"
+    STUB.quests = { { id = 1, title = "Many mobs", level = 30, objectives = {} },
+                    { id = 2, title = "Done part", level = 30, objectives = {
+                      { text = "Old Mob slain: 5/5", type = "monster", finished = true },
+                      { text = "Torn Fin Eye: 0/5", type = "item", finished = false } } } }
+    for i = 1, 12 do
+      STUB.quests[1].objectives[i] = { text = string.format("Hatefury Hellcaller Number %02d slain: 0/7", i),
+                                       type = "monster", finished = false }
+    end
+  `, LOGIN + `
+    login()
+    slash("macro")
+    local body = STUB.macros[1].body
+    assert(#body <= 255, "macro too long: " .. #body)
+    assert(body:find("/tar Hatefury Hellcaller Number 01\\n", 1, true), body)
+    assert(not body:find("slain", 1, true) and not body:find("Old Mob", 1, true) and not body:find("Torn Fin", 1, true))
+    assert(not body:find("Number 12", 1, true), "every name was kept")
+    assert(body:find("/startattack", 1, true) and not body:find("/petattack", 1, true))
+
+    STUB.macros, STUB.macroCap = {}, 0
+    slash("macro")
+    assert(STUB.chat[#STUB.chat]:find("No free macro slot", 1, true))
+  `);
+});
+
+test("a death records the mobs that were on the player or the pet, highest level first", () => {
+  withAddon(ONE_ITEM, LOGIN + `
+    login()
+    STUB.pet = { name = "Copito", level = 34, happiness = 3 }
+    STUB.units.nameplate1 = { name = "Crushridge Mauler", level = 38, classification = "elite", hp = 4200,
+                              hostile = true, id = 2254, targets = "player" }
+    STUB.units.nameplate2 = { name = "Crushridge Ogre", level = 35, hp = 1800, hostile = true, targets = "pet" }
+    STUB.units.nameplate3 = { name = "Crushridge Ogre", level = 36, hp = 1900, hostile = true, targets = "player" }
+    STUB.units.nameplate4 = { name = "Mountain Lion", level = 33, hostile = true }  -- on screen, not fighting
+    STUB.nameplates = { "nameplate1", "nameplate2", "nameplate3", "nameplate4" }
+    STUB.inCombat = true
+    STUB.advance(3)
+    STUB.nameplates = { "nameplate1" }  -- the others leave the screen just before the death
+    STUB.advance(2)
+    STUB.fire("PLAYER_DEAD")
+    local death = TrailScoutHistory.deaths[1]
+    assert(death.killer == "Crushridge Mauler" and death.killerLevel == 38 and death.killerIsPlayer == false)
+    assert(#death.attackers == 2, "attackers: " .. #death.attackers)
+    local first, second = death.attackers[1], death.attackers[2]
+    assert(first.name == "Crushridge Mauler" and first.elite == "elite" and first.hp == 4200 and first.n == 1)
+    assert(second.name == "Crushridge Ogre" and second.level == 36 and second.n == 2)
+
+    -- Attackers of an old fight are not blamed for the next death.
+    STUB.inCombat, STUB.nameplates = false, {}
+    STUB.advance(60)
+    STUB.fire("PLAYER_DEAD")
+    local quiet = TrailScoutHistory.deaths[2]
+    assert(quiet.killer == nil and quiet.attackers == nil and quiet.killerIsPlayer == nil)
+  `);
+});
+
+test("mobs the player targets or fights are kept with level range, rank and health", () => {
+  withAddon(ONE_ITEM, LOGIN + `
+    login()
+    STUB.target = { name = "Syndicate Sentry", level = 36, hp = 2100, hostile = true, id = 2261 }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    STUB.target = { name = "Syndicate Sentry", level = 37, hp = 2300, classification = "elite", hostile = true, id = 2261 }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    STUB.target = { name = "Syndicate Sentry", level = 36, hp = 2100, hostile = true, id = 2261 }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    local mob = TrailScoutHistory.mobs["Syndicate Sentry"]
+    assert(mob.min == 36 and mob.max == 37 and mob.hp == 2300 and mob.elite == "elite" and mob.id == 2261)
+    assert(mob.zone == "Hillsbrad Foothills" and mob.at)
+
+    -- Friendly NPCs and players are not mobs; a skull level is kept as such.
+    STUB.target = { name = "Innkeeper Shay", level = 30, hostile = false }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    STUB.target = { name = "Gankerino", level = 60, hostile = true, player = true }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    STUB.target = { name = "Araj the Summoner", level = -1, hostile = true }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(TrailScoutHistory.mobs["Innkeeper Shay"] == nil and TrailScoutHistory.mobs["Gankerino"] == nil)
+    local boss = TrailScoutHistory.mobs["Araj the Summoner"]
+    assert(boss.skull == true and boss.min == nil)
+
+    -- Without nameplates, a fight still notes the pet's target.
+    STUB.target = nil
+    STUB.units.pettarget = { name = "Highland Thrasher", level = 33, hp = 1500, hostile = true, targets = "pet" }
+    STUB.inCombat = true
+    STUB.advance(2)
+    assert(TrailScoutHistory.mobs["Highland Thrasher"].max == 33)
+  `);
+});
+
+test("the mob book stays under its cap, dropping the mobs seen longest ago", () => {
+  withAddon(ONE_ITEM, LOGIN + `
+    login()
+    TrailScoutHistory.mobs = {}
+    for i = 1, 400 do
+      TrailScoutHistory.mobs["Mob " .. i] = { min = 10, max = 10, at = string.format("2026-11-%02d 10:00", 1 + i % 20) }
+    end
+    TrailScoutHistory.mobs["Oldest"] = { min = 5, max = 5, at = "2026-10-01 10:00" }
+    STUB.target = { name = "New Mob", level = 34, hostile = true }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    local count = 0
+    for _ in pairs(TrailScoutHistory.mobs) do count = count + 1 end
+    assert(count == 400, "book size: " .. count)
+    assert(TrailScoutHistory.mobs["Oldest"] == nil and TrailScoutHistory.mobs["New Mob"].max == 34)
+  `);
+});
+
+test("pet food: a vendor that sells what the pet eats warns when the bags are short of it", () => {
+  withAddon(`
+    local haunch = STUB.item({ id = 2287, name = "Haunch of Meat", type = "Consumable" })
+    STUB.ham = STUB.item({ id = 4599, name = "Cured Ham Steak", type = "Consumable" })
+    STUB.bread = STUB.item({ id = 4601, name = "Soft Banana Bread", type = "Consumable" })
+    STUB.bags[0] = { size = 16, [1] = { haunch, 6 } }
+    STUB.pet = { name = "Copito", level = 34, happiness = 3, foods = { "Meat", "Fish" } }
+  `, LOGIN + `
+    login()
+    STUB.clearChat()
+    STUB.merchant = { { STUB.bread, 2000 } }
+    STUB.fire("MERCHANT_SHOW")
+    assert(not STUB.said("Pet food"), "warned at a vendor with nothing the pet eats")
+
+    STUB.merchant = { { STUB.bread, 2000 }, { STUB.ham, 800 }, { STUB.items[STUB.bags[0][1][1]].link, 100 } }
+    STUB.fire("MERCHANT_SHOW")
+    assert(STUB.said("Pet food is low (6 left): this vendor sells Cured Ham Steak."), "no pet food warning")
+
+    -- Enough food in the bags: nothing to say. Neither with the pet switch off.
+    STUB.advance(600)
+    STUB.clearChat()
+    STUB.bags[0][1][2] = 20
+    STUB.fire("MERCHANT_SHOW")
+    assert(not STUB.said("Pet food"), "warned with a full stack")
+    STUB.bags[0][1][2] = 3
+    TrailScoutHistory.settings = { alert_pet = false }
+    STUB.fire("MERCHANT_SHOW")
+    assert(not STUB.said("Pet food"), "warned with the pet reminders switched off")
+  `);
+});
+
+test("quest log almost full: warned once, naming the gray quests that are not finished", () => {
+  withAddon(ONE_ITEM + `
+    STUB.player.level = 34
+    for i = 1, 36 do STUB.quests[i] = { id = 100 + i, title = "Quest " .. i, level = 33 } end
+    STUB.quests[5] = { id = 6442, title = "Naga at the Zoram Strand", level = 19 }
+    STUB.quests[9] = { id = 25, title = "Stonetalon Standstill", level = 25 }
+    STUB.quests[12] = { id = 1150, title = "Test of Endurance", level = 20, complete = true }
+    STUB.quests[14] = { id = 5088, title = "Arikara", level = 28 }  -- green at 34, not gray
+  `, LOGIN + `
+    login()
+    assert(not STUB.said("Quest log almost full"), "warned with four entries free")
+    STUB.quests[37] = { id = 200, title = "One more", level = 34 }
+    STUB.fire("BAG_UPDATE_DELAYED")
+    STUB.advance(2)
+    assert(STUB.said("Quest log almost full (37/40). Low-level quests you could drop: Naga at the Zoram Strand, Stonetalon Standstill."),
+      "no quest log warning: " .. table.concat(STUB.chat, " | "))
+    STUB.clearChat()
+    STUB.advance(900)
+    assert(not STUB.said("Quest log almost full"), "the warning repeated while the log stayed full")
+
+    -- Dropping below the limit re-arms it; the switch silences it.
+    STUB.quests[37] = nil
+    STUB.advance(30)
+    TrailScoutHistory.settings = { alert_quests = false }
+    STUB.quests[37] = { id = 200, title = "One more", level = 34 }
+    STUB.advance(30)
+    assert(not STUB.said("Quest log almost full"), "warned with the switch off")
+  `);
+});
+
+test("quest reward: says which choice is the upgrade, or which sells best when none is", () => {
+  withAddon(ONE_ITEM + `
+    STUB.equipped[6] = STUB.item({ id = 5001, name = "Beastmaster's Girdle", equipLoc = "INVTYPE_WAIST", classID = 4,
+      subClassID = 2, stats = { ITEM_MOD_AGILITY_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 5 } })
+    STUB.belt = STUB.item({ id = 279846, name = "Mugger's Belt", equipLoc = "INVTYPE_WAIST", classID = 4, subClassID = 2,
+      sell = 1916, stats = { ITEM_MOD_AGILITY_SHORT = 6, ITEM_MOD_STAMINA_SHORT = 8 } })
+    STUB.ring = STUB.item({ id = 279845, name = "Solid Gold Ring", equipLoc = "INVTYPE_FINGER", classID = 4, subClassID = 0,
+      sell = 10000, stats = { ITEM_MOD_SPIRIT_SHORT = 1 } })
+    STUB.robe = STUB.item({ id = 5002, name = "Plain Robe", equipLoc = "INVTYPE_ROBE", classID = 4, subClassID = 1, sell = 300 })
+  `, LOGIN + `
+    login()
+    STUB.clearChat()
+    STUB.questChoices = { STUB.ring, STUB.belt }
+    STUB.fire("QUEST_COMPLETE")
+    assert(STUB.said("Quest reward: take") and STUB.said("Mugger's Belt") and STUB.said("upgrade, +"),
+      "no reward advice: " .. table.concat(STUB.chat, " | "))
+    assert(not STUB.said("sells for the most"))
+
+    STUB.clearChat()
+    STUB.equipped[11] = STUB.ring
+    STUB.equipped[12] = STUB.ring
+    STUB.questChoices = { STUB.robe, STUB.ring }
+    STUB.fire("QUEST_COMPLETE")
+    assert(STUB.said("none is an upgrade") and STUB.said("Solid Gold Ring") and STUB.said("(1g 0s 0c)"),
+      "no sell advice: " .. table.concat(STUB.chat, " | "))
+
+    -- One reward, or advice switched off: silent.
+    STUB.clearChat()
+    STUB.questChoices = { STUB.belt }
+    STUB.fire("QUEST_COMPLETE")
+    TrailScoutHistory.settings = { lootAdvice = false }
+    STUB.questChoices = { STUB.ring, STUB.belt }
+    STUB.fire("QUEST_COMPLETE")
+    assert(not STUB.said("Quest reward"), "advice given when it should stay silent")
+  `);
+});
+
+test("/scout share: the route goes to the group as addon messages plus one chat line", () => {
+  withAddon(ONE_ITEM + ROUTE, LOGIN + `
+    login()
+    assert(STUB.prefixes.TrailScout, "addon message prefix not registered")
+    slash("share")
+    assert(STUB.said("you are not in a group"), "sharing alone must say so")
+    assert(#STUB.addonSent == 0 and #STUB.chatSent == 0)
+
+    STUB.inGroup = true
+    slash("share")
+    STUB.advance(2)
+    assert(#STUB.addonSent == 4, "messages sent: " .. #STUB.addonSent)
+    assert(STUB.addonSent[1].text == "R1\\t2026-11-16 09:00:00\\t3\\tRoute: Hillsbrad" and STUB.addonSent[1].channel == "PARTY")
+    assert(STUB.addonSent[3].text == "R2\\t2026-11-16 09:00:00\\t2\\t1424\\t64.4\\t61.3\\tloot\\t2. Mudsnout Blossoms", STUB.addonSent[3].text)
+    assert(#STUB.chatSent == 1 and STUB.chatSent[1].channel == "PARTY")
+    assert(STUB.chatSent[1].text:find('stop 1 of 3', 1, true) and STUB.chatSent[1].text:find("61.0, 20.0: 1. Tarren Mill", 1, true),
+      STUB.chatSent[1].text)
+    assert(STUB.said("route sent to your group (3 stops)"))
+
+    slash("share quiet")
+    STUB.advance(2)
+    assert(#STUB.addonSent == 8 and #STUB.chatSent == 1, "quiet must not write in party chat")
+  `);
+});
+
+test("/scout share accept: a route a party member sent is offered when whole, then walked", () => {
+  withAddon(ONE_ITEM, LOGIN + `
+    STUB.installTomTom()
+    login()
+    slash("share accept")
+    assert(STUB.said("nobody has shared a route"))
+
+    local function from(sender, text, channel) STUB.fire("CHAT_MSG_ADDON", "TrailScout", text, channel or "PARTY", sender) end
+    from("Porla-Realm", "R1\\tid1\\t2\\tDalaran loop")
+    from("Porla-Realm", "R2\\tid1\\t2\\t1416\\t19.2\\t88.2\\tturnin\\t2. Dalaran city")
+    assert(not STUB.said("Porla shared a route"), "offered before every stop arrived")
+    from("Stranger", "R2\\tid1\\t1\\t1424\\t10\\t10\\tpoi\\t1. Trap", "WHISPER")   -- not the group
+    from("Other", "R2\\tid1\\t1\\t1424\\t10\\t10\\tpoi\\t1. Trap")                 -- not the sender
+    from("Tester", "R1\\tid9\\t1\\tMy own echo")                                   -- myself
+    from("OtherAddon", "garbage")
+    assert(not STUB.said("Porla shared a route"))
+    from("Porla-Realm", "R2\\tid1\\t1\\t1424\\t61\\t20\\tpoi\\t1. Tarren Mill")
+    assert(STUB.said("Porla shared a route: Dalaran loop (2 stops). Type /scout share accept"), table.concat(STUB.chat, " | "))
+    assert(TrailScoutHistory.importedRoute == nil, "the route was loaded without asking")
+
+    slash("share accept")
+    local route = TrailScoutHistory.importedRoute
+    assert(route.title == "Dalaran loop" and route.sharedBy == "Porla" and #route.points == 2)
+    assert(route.points[2].m == 1416 and route.points[2].x == 19.2 and route.points[2].kind == "turnin")
+    assert(STUB.said("route from Porla loaded") and STUB.arrow, "the accepted route did not start")
+  `);
+});
+
+test("logged quests name the party members who have them too", () => {
+  withAddon(ONE_ITEM + `
+    STUB.quests = { { id = 96988, title = "Source of Power", level = 33 }, { id = 1150, title = "Test of Endurance", level = 30 } }
+    STUB.inGroup = true
+    STUB.units.party1 = { name = "Porla", level = 36 }
+    STUB.units.party2 = { name = "Templario", level = 32 }
+    STUB.partyQuests = { party1 = { [96988] = true }, party2 = { [96988] = true } }
+  `, LOGIN + `
+    login()
+    local quests = TrailScoutDB.quests
+    assert(quests[1].party and quests[1].party[1] == "Porla" and quests[1].party[2] == "Templario")
+    assert(quests[2].party == nil, "a quest nobody else has must carry no list")
+  `);
+});
+
+test("a shared route survives the trip: 30 stops with long accented labels, received out of order", () => {
+  // The sender: a long route as the offline tools write it, Spanish labels longer than a message.
+  const sent = withAddonExport(ONE_ITEM + `
+    local points = {}
+    for i = 1, 30 do
+      points[i] = { m = 1416 + i % 3, x = 10 + i * 2.5, y = 90 - i * 2.25, kind = i % 2 == 0 and "turnin" or "poi",
+        label = i .. ". Campamento de Dalaran: " .. string.rep("ñandú áéíóú ", 20) }
+    end
+    TrailScoutRoute = { title = "Vuelta larga: Dalaran, Faucehielo y Gol'dir", createdAt = "2026-11-24 09:00:00",
+                        loop = false, points = points }
+    STUB.inGroup = true
+  `, LOGIN + `
+    login()
+    slash("share")
+    STUB.advance(30)
+    assert(#STUB.addonSent == 31, "messages sent: " .. #STUB.addonSent)
+    local lines = {}
+    for i, message in ipairs(STUB.addonSent) do lines[i] = message.text end
+    EXPORT = table.concat(lines, "\\n")
+  `);
+  const messages = sent.split("\n");
+  assert.strictEqual(messages.length, 31);
+  for (const message of messages) {
+    assert.ok(Buffer.byteLength(message, "utf8") <= 255, "message over 255 bytes");
+    assert.ok(!Buffer.from(message, "utf8").toString("utf8").includes("�"), "a label was cut inside a letter");
+  }
+  // The receiver gets the header first and the stops shuffled, one of them twice.
+  const [header, ...stops] = messages;
+  const shuffled = stops.slice().reverse();
+  shuffled.splice(5, 0, shuffled[2]);
+  const lua_list = [header, ...shuffled].map((m) => "[==[" + m + "]==]").join(",\n");
+  withAddon(ONE_ITEM, LOGIN + `
+    STUB.installTomTom()
+    login()
+    for _, text in ipairs({ ${lua_list} }) do
+      STUB.fire("CHAT_MSG_ADDON", "TrailScout", text, "PARTY", "Porla")
+    end
+    assert(STUB.said("Porla shared a route: Vuelta larga: Dalaran, Faucehielo y Gol'dir (30 stops)"), table.concat(STUB.chat, " | "))
+    slash("share accept")
+    local route = TrailScoutHistory.importedRoute
+    assert(#route.points == 30, "stops received: " .. #route.points)
+    for i, point in ipairs(route.points) do
+      assert(point.m == 1416 + i % 3 and point.x == 10 + i * 2.5, "stop " .. i .. " is out of place")
+      assert(math.abs(point.y - (90 - i * 2.25)) < 0.06, "stop " .. i .. " y: " .. point.y)
+      assert(point.kind == (i % 2 == 0 and "turnin" or "poi"))
+      assert(point.label:find("^" .. i .. "%. Campamento de Dalaran"), point.label)
+    end
+    -- The receiver can pass it on, and it survives a /reload (it is in the saved history).
+    STUB.inGroup = true
+    slash("share quiet")
+    STUB.advance(30)
+    assert(#STUB.addonSent == 31)
+  `);
+});
+
+test("a death takes its killer from the game's death recap, even when it arrives late", () => {
+  withAddon(ONE_ITEM, LOGIN + `
+    STUB.installRecap()
+    login()
+    TrailScoutHistory.mobs = { ["Jailor Borhuin"] = { min = 37, max = 37 } }
+    -- The player was shooting something else when the jailor landed the blow.
+    STUB.target = { name = "Syndicate Sentry", level = 36, hostile = true }
+    STUB.fire("PLAYER_DEAD")
+    local death = TrailScoutHistory.deaths[1]
+    assert(death.killer == "Syndicate Sentry" and death.recap == nil, "no recap yet: the target is the guess")
+    STUB.recap = { id = 7, events = {
+      { sourceName = "Jailor Borhuin", sourceGUID = "Creature-0-a-0-1-2427-x", spellName = "Strike", amount = 412, timestamp = os.time() },
+      { sourceName = "Syndicate Sentry", sourceGUID = "Creature-0-a-0-1-2261-x", amount = 118, timestamp = os.time() },
+    } }
+    STUB.advance(2)
+    assert(death.killer == "Jailor Borhuin" and death.killerFrom == "recap" and death.killerIsPlayer == false)
+    assert(death.killerLevel == 37, "level from the mob book: " .. tostring(death.killerLevel))
+    assert(#death.recap == 2 and death.recap[1].spell == "Strike" and death.recap[1].amount == 412)
+
+    -- The next death must not reuse that recap; a fresh one by a player is marked as such.
+    STUB.target = nil
+    STUB.advance(60)
+    STUB.fire("PLAYER_DEAD")
+    STUB.advance(5)
+    local second = TrailScoutHistory.deaths[2]
+    assert(second.killer == nil and second.recap == nil, "an old recap was blamed for a new death")
+    STUB.advance(60)
+    STUB.recap = { id = 8, events = { { sourceName = "Gankerino", sourceGUID = "Player-12-ABCDEF", spellName = "Ambush", amount = 900, timestamp = os.time() } } }
+    STUB.fire("PLAYER_DEAD")
+    local third = TrailScoutHistory.deaths[3]
+    assert(third.killer == "Gankerino" and third.killerIsPlayer == true and third.recap[1].player == true)
+
+    -- A recap left over from before a /reload (old timestamp) is ignored.
+    STUB.advance(60)
+    STUB.recap = { id = 9, events = { { sourceName = "Old Wolf", amount = 50, timestamp = os.time() - 600 } } }
+    STUB.fire("PLAYER_DEAD")
+    STUB.advance(5)
+    assert(TrailScoutHistory.deaths[4].killer == nil and TrailScoutHistory.deaths[4].recap == nil)
+  `);
+});
+
+// Fires the alert check and lets its one-second delay pass.
+const CHECK = `
+  local function check()
+    STUB.fire("BAG_UPDATE_DELAYED")
+    STUB.advance(2)
+  end
+`;
+
+test("shaman: a dropped Lightning Shield and a weapon with no imbue are called out, out of combat", () => {
+  withAddon(ONE_ITEM + `
+    STUB.player.class = "SHAMAN"
+    STUB.spellNames[324] = "Lightning Shield"
+    STUB.knownSpells = { "Lightning Shield", "Rockbiter Weapon" }
+    STUB.equipped[16] = STUB.item({ id = 900, name = "Mace", equipLoc = "INVTYPE_WEAPON", classID = 2, subClassID = 4 })
+    STUB.imbue = false
+  `, LOGIN + CHECK + `
+    STUB.inCombat = true
+    login()
+    assert(not STUB.said("Lightning Shield is not up") and not STUB.said("no imbue"), "class reminders fired in combat")
+    STUB.inCombat = false
+    check()
+    assert(STUB.said("Lightning Shield is not up: cast it."), table.concat(STUB.chat, " | "))
+    assert(STUB.said("Your weapon has no imbue"))
+
+    STUB.clearChat()
+    STUB.auras, STUB.imbue = { "Lightning Shield" }, true
+    STUB.advance(600)
+    assert(not STUB.said("Lightning Shield") and not STUB.said("no imbue"), "warned with everything up")
+
+    STUB.auras, STUB.imbue = {}, false
+    TrailScoutHistory.settings = { alert_buffs = false }
+    STUB.advance(600)
+    assert(not STUB.said("Lightning Shield") and not STUB.said("no imbue"), "warned with the switch off")
+  `);
+});
+
+test("paladin: an aura and a blessing are each wanted; a Greater Blessing counts; unknown spells never warn", () => {
+  withAddon(ONE_ITEM + `
+    STUB.player.class = "PALADIN"
+    STUB.spellNames = { [465] = "Devotion Aura", [7294] = "Retribution Aura", [19740] = "Blessing of Might", [20217] = "Blessing of Kings" }
+    STUB.knownSpells = { "Devotion Aura", "Blessing of Might" }
+  `, LOGIN + CHECK + `
+    login()
+    assert(STUB.said("Devotion Aura is not up") and STUB.said("Blessing of Might is not up"), table.concat(STUB.chat, " | "))
+    STUB.clearChat()
+    STUB.auras = { "Retribution Aura", "Greater Blessing of Might" }
+    STUB.advance(600)
+    assert(not STUB.said("is not up"), "another aura of the group and a greater blessing must count")
+    -- A level 4 paladin knows no aura yet.
+    STUB.knownSpells = {}
+    STUB.advance(120)  -- the spellbook is read again at most once a minute
+    STUB.auras = {}
+    STUB.advance(600)
+    assert(not STUB.said("is not up"), "warned about spells the character does not know")
+  `);
+});
+
+test("warlock: no demon out, and more shards wanted once grouped", () => {
+  withAddon(`
+    STUB.player.class = "WARLOCK"
+    STUB.shard = STUB.item({ id = 6265, name = "Soul Shard", type = "Miscellaneous" })
+    STUB.bags[0] = { size = 16, [1] = { STUB.shard, 3 } }
+  `, LOGIN + CHECK + `
+    login()
+    assert(STUB.said("No demon out: summon one."))
+    assert(not STUB.said("Low on Soul Shard"), "three shards are enough alone")
+    STUB.inGroup = true
+    check()
+    assert(STUB.said("Low on Soul Shard: 3 left."), table.concat(STUB.chat, " | "))
+    STUB.clearChat()
+    STUB.pet = { name = "Imp", level = 30, happiness = 3 }
+    STUB.advance(600)
+    assert(not STUB.said("No demon out"))
+  `);
+});
+
+test("warrior: a tank in a group with no shield is told; bandages running low too", () => {
+  withAddon(`
+    STUB.player.class = "WARRIOR"
+    STUB.bandage = STUB.item({ id = 3530, name = "Wool Bandage", type = "Consumable" })
+    STUB.bags[0] = { size = 16, [1] = { STUB.bandage, 12 } }
+    STUB.shield = STUB.item({ id = 901, name = "Round Shield", equipLoc = "INVTYPE_SHIELD", classID = 4, subClassID = 6 })
+  `, LOGIN + CHECK + `
+    login()
+    slash("weights tank")
+    STUB.inGroup = true
+    check()
+    assert(STUB.said("You are set as tank and have no shield equipped."), table.concat(STUB.chat, " | "))
+    STUB.clearChat()
+    STUB.equipped[17] = STUB.shield
+    STUB.bags[0][1][2] = 3
+    STUB.advance(600)
+    assert(not STUB.said("no shield"), "warned with a shield on")
+    assert(STUB.said("Low on Wool Bandage: 3 left."), table.concat(STUB.chat, " | "))
+  `);
+});
+
+test("drinks: a mana class short of water is told at a vendor that sells it; a warrior never", () => {
+  const vendor = `
+    STUB.water = STUB.item({ id = 1205, name = "Melon Juice", type = "Consumable" })
+    STUB.bags[0] = { size = 16, [1] = { STUB.water, 4 } }
+  `;
+  withAddon(vendor + `STUB.player.class = "PRIEST"`, LOGIN + `
+    login()
+    STUB.clearChat()
+    STUB.merchant = { { STUB.water, 500 } }
+    STUB.fire("MERCHANT_SHOW")
+    assert(STUB.said("Drinks are low (4 left): this vendor sells Melon Juice."), table.concat(STUB.chat, " | "))
+  `);
+  withAddon(vendor + `STUB.player.class = "WARRIOR"`, LOGIN + `
+    login()
+    STUB.clearChat()
+    STUB.merchant = { { STUB.water, 500 } }
+    STUB.fire("MERCHANT_SHOW")
+    assert(not STUB.said("Drinks are low"))
+  `);
+});
+
+test("/scout ready: one line of what is short, said to the group; TrailScout members answer unseen", () => {
+  withAddon(`
+    local shot = STUB.item({ id = 3033, name = "Solid Shot", type = "Projectile", classID = 6 })
+    local bandage = STUB.item({ id = 3530, name = "Wool Bandage", type = "Consumable" })
+    STUB.bags[0] = { size = 16, [1] = { shot, 200 }, [2] = { bandage, 7 } }
+    STUB.equipped[0] = shot
+    STUB.durability[5] = { 40, 100 }
+  `, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash("ready")
+    local line = STUB.chat[#STUB.chat]
+    assert(line:find("Tester: gear 40% (!), bags 14 free, ammo 200 (!), drinks 0 (!), bandages 7", 1, true), line)
+    assert(not line:find("ready", 1, true), "short of things: not ready")
+    assert(#STUB.chatSent == 0 and #STUB.addonSent == 0, "alone: nothing goes out")
+
+    STUB.inGroup = true
+    slash("ready")
+    assert(#STUB.chatSent == 1 and STUB.chatSent[1].text:find("TrailScout: Tester: gear 40%", 1, true))
+    assert(STUB.addonSent[1].text == "Q1" and STUB.addonSent[1].channel == "PARTY")
+
+    -- Someone else asks: we answer through the addon channel, not in chat.
+    STUB.fire("CHAT_MSG_ADDON", "TrailScout", "Q1", "PARTY", "Porla-Realm")
+    assert(#STUB.chatSent == 1, "answered a ready check in party chat")
+    assert(STUB.addonSent[2].text:find("^Q2\tTester: gear 40%%"), STUB.addonSent[2].text)
+    -- And their answer to ours is shown.
+    STUB.clearChat()
+    STUB.fire("CHAT_MSG_ADDON", "TrailScout", "Q2\tPorla: gear 95%, bags 20 free, bandages 12 - ready", "PARTY", "Porla-Realm")
+    assert(STUB.said("Porla: gear 95%, bags 20 free, bandages 12 - ready"))
   `);
 });

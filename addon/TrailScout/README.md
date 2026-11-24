@@ -35,7 +35,9 @@ the full snapshot needs a `/reload`.
 | `/scout route` waypoints (route from an AI chat or the offline tools) | yes | yes |
 | Alerts: bags, durability, unspent talent points | yes | yes |
 | Alerts: ammo and pet | yes | — |
-| Alerts: class supplies running low | — | yes, except warriors |
+| Alerts: class supplies running low | — | yes (bandages for warriors) |
+| Alerts: class buff, weapon imbue, demon or shield missing | Aspect | yes |
+| `/scout ready` group check and `/scout share` | yes | yes |
 | Loot NEED / GREED advice and tooltip score | yes | yes, with a set of weights per role |
 
 ### Privacy
@@ -68,6 +70,10 @@ required dependency would stop TrailScout from loading at all without them.
 | `/scout route` (or `ruta`) | Walks the loaded route (imported from an AI chat, or written by `tools/map_route.py --addon`): one TomTom waypoint per stop, arrow on the current one. Carries on from the saved stop after a `/reload`. |
 | `/scout import <TSR1 line>` | Loads the route line an AI chat answered with and starts it. Same as the box on the window's Start page; `/scout TSR1; …` works too. |
 | `/scout route next` / `/scout route <n>` / `/scout route clear` | Move to the next stop, jump to stop n, or remove the route's waypoints. |
+| `/scout share` (or `compartir`) | Sends the loaded route to your party or raid. Members with TrailScout get every stop as addon messages and take it with `/scout share accept` (it becomes their loaded route and starts); everyone else reads the current stop, with zone and coordinates, in party chat. `/scout share quiet` skips the chat line. Addon messages do not travel inside dungeons and raids: share before going in. |
+| `/scout ready` (or `listo`) | Before a dungeon: one line with what you are short of (gear durability, free bag slots, ammo or class supplies, drinks, bandages; `(!)` marks what is low), said in party chat. Party members with TrailScout answer with their own line through addon messages, shown only to you. `/scout ready quiet` keeps yours out of chat. |
+| `/scout macro` | Writes a character macro named **Scout** that targets the mobs of your open quests: one `/tar` line per quest mob near you (the nearest wins), then a skull mark, a ping and the attack (plus the pet's for hunters and warlocks). Drag it from `/macro` to a bar once; it is rewritten by itself as quests and position change, never in combat. Questie places the mobs and knows who drops a quest item; without it, or for a quest it has no data for, the names come from the kill objectives in the log. |
+| `/scout macro noattack` / `attack` / `off` | Only target and mark, attack again, or stop updating the macro. |
 | `/scout help` (or `?`, `ayuda`) | What the addon does and every command. |
 | `/scout config` (or `options`, `settings`, `opciones`) | Opens the settings window; `/scout guide` opens it on the Help page. |
 | `/scout weights` | Shows the stat weights in use and the stats you can set. |
@@ -181,7 +187,7 @@ is stored under `errors`.
 | `guild` | Guild name, own rank and rank index, members and members online; absent when not in a guild |
 | `communities` | Every subscribed community except the guild: name, type (`bnet`, `wow`, `other`), member count and online members with level, class and zone |
 | `pvpFlagged`, `target` | PvP flag and the current target |
-| `quests`, `completedQuests` | Quest log with objectives, and completed quest IDs. Each logged quest also carries what the client itself reports: `xp` (what it pays at your level), `waypoint` (where the game's own marker points next; the Forever 1.60 client does not report it, so it is usually absent) and `giver` (who you took it from and where, recorded when you accepted it). These cover Forever's new quests, which the quest databases do not have yet |
+| `quests`, `completedQuests` | Quest log with objectives, and completed quest IDs. Each logged quest also carries what the client itself reports: `xp` (what it pays at your level), `waypoint` (where the game's own marker points next; the Forever 1.60 client does not report it, so it is usually absent) and `giver` (who you took it from and where, recorded when you accepted it). These cover Forever's new quests, which the quest databases do not have yet `party` lists the party members who have the quest too (read from the game; they do not need the addon) |
 | `questLog` | Quests in the log (`count`) and the log cap (`max`, absent when the client does not report it) |
 | `pace` | XP pacing: session start, seconds and XP, `xpPerHour` for the session and `recentXPPerHour` over about the last hour. A session survives `/reload` and ends after 30 minutes without a snapshot; rates appear after 5 minutes |
 | `equipment`, `bags` | Equipped items and bag contents, with stats |
@@ -202,7 +208,11 @@ is stored under `errors`.
 | `errors` | Error message per failed section |
 
 `TrailScoutHistory` (per character, kept across sessions): running XP total, level-ups with
-date and zone, deaths with place and level (killer taken from a hostile target, best effort; left empty when unknown),
+date and zone, deaths with place, level and the mobs that were attacking (`attackers`: name, level, rank, health and
+how many, read from the target, the pet's target and enemy nameplates in the last seconds; `recap`: the last hits from the game's own death recap, newest first, with source, spell and amount; `killer` is
+the source of the killing blow when the recap names it (`killerFrom = "recap"`), else the hostile target or the
+highest attacker, a best guess, left empty when unknown), a book of every mob
+targeted or fought (`mobs`: level range, rank, health, NPC id and zone as the client showed them, up to 400),
 dungeon runs with XP gained, flight paths, recipes, the XP pacing session (`pace`), where each
 quest was accepted (`questGivers`), your own stat weights (`weights`) and the upkeep alert
 setting (`alerts`).
@@ -229,6 +239,15 @@ talent changes, and every 20 seconds.
 | Pet content (hunter) | Happiness 2, out of combat | Feed Pet for +25% damage |
 | No pet (hunter, level 10+) | No pet out, out of combat, not resting, mounted or flying | Call Pet |
 | Unspent talent points | One or more points free, out of combat | Open the talent window |
+| Class buff not up | Out of combat, not resting or mounted: you know a long self buff of your class and have none of its group up (hunter Aspect; shaman Lightning Shield; paladin Aura and Blessing, a Greater one counts; warlock Demon Skin or Armor; priest Inner Fire and Fortitude; mage Armor and Arcane Intellect; druid Mark of the Wild and Thorns) | Names the spell to cast. Classic's spell list: one Forever dropped is never known, so never warns |
+| Weapon with no imbue (shaman, level 10+) | Main hand weapon equipped with no temporary enchant, out of combat | Cast a weapon enchant |
+| No demon (warlock, level 10+) | No pet out, out of combat, not resting or mounted | Summon one |
+| Tank with no shield (warrior, paladin) | Role set to tank, in a group, no shield in the off hand | — |
+| Bandages low (warrior) | A bandage kind you have carried drops below 5 | Says how many are left, once |
+| Soul shards when grouped (warlock) | Fewer than 5 while in a group (2 when alone) | Says how many are left, once |
+| Drinks low (classes with mana) | A vendor window opens that sells water, with fewer than 10 vendor drinks in the bags | Names the drink to buy |
+| Pet food low (hunter) | A vendor window opens that sells a food the pet eats, with fewer than 20 of its vendor foods in the bags | Names the food to buy. Vendor foods are Classic's list per diet |
+| Quest log almost full | 3 free entries or fewer, out of combat; once each time it fills up | Lists up to four unfinished gray quests to drop |
 | Bags almost full | 2 free bag slots or fewer | — |
 | Low durability | Any equipped item below 25% | Repair |
 
@@ -282,6 +301,10 @@ is the comparison; a two-hander is compared to main hand plus off hand.
   - `TrailScout: not for you (...)` on gear your class cannot use.
   - No line on non-gear items (materials, ammo, bags, shirts). Comparison tooltips are left
     alone.
+
+When a quest lets you pick a reward, a chat line says which choice is the upgrade by the same
+score, or, when none is, which one sells to a vendor for the most. It follows the loot advice
+switch.
 
 ## Copy box
 

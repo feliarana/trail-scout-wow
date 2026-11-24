@@ -133,3 +133,137 @@ def profession_lines(snap, level=None):
         elif rank:
             lines.append("    recipes not captured yet: open the profession window once, then /reload")
     return lines
+
+
+# --- Mobs and deaths recorded by the addon (TrailScoutHistory.mobs, .deaths) -----------------
+
+MOB_GAP = 3  # a mob this many levels above the character misses less and gets missed more
+
+
+def fmt_seen(mob):
+    """What the client showed for a mob: "lvl 36-37 ELITE, 2300 HP"."""
+    lo, hi = mob.get("min"), mob.get("max")
+    if lo is None:
+        level = "lvl ??" if mob.get("skull") else "lvl ?"
+    else:
+        level = f"lvl {lo}" if lo == hi else f"lvl {lo}-{hi}"
+    rank = mob.get("elite")
+    text = level + (f" {str(rank).upper()}" if rank else "")
+    if mob.get("hp"):
+        text += f", {mob['hp']} HP"
+    return text
+
+
+def seen_by_id(hist):
+    """The mob book keyed by NPC id, for tools that work from the quest database."""
+    return {m["id"]: dict(m, name=name) for name, m in ((hist or {}).get("mobs") or {}).items()
+            if isinstance(m, dict) and m.get("id")}
+
+
+def _fmt_attacker(a):
+    level = a.get("level")
+    text = a.get("name") or "?"
+    if a.get("player"):
+        text += " (player)"
+    if level:
+        text += " ??" if level < 0 else f" {level}"
+    if a.get("elite"):
+        text += f" {str(a['elite']).upper()}"
+    if (a.get("n") or 1) > 1:
+        text += f" x{a['n']}"
+    return text
+
+
+def death_lines(deaths, limit=5):
+    """One line per death, newest last: when, where and what was attacking."""
+    lines = []
+    for d in deaths[-limit:]:
+        where = " / ".join(x for x in (d.get("zone"), d.get("subZone")) if x) or "?"
+        if d.get("x") is not None and d.get("y") is not None:
+            where += f" {d['x']:.1f},{d['y']:.1f}"
+        attackers = d.get("attackers") or []
+        blow = (d.get("recap") or [{}])[0]
+        if blow.get("source"):
+            # The game's own death recap: who landed the last hit, with what, for how much.
+            hit = " ".join(str(x) for x in (blow.get("spell"), blow.get("amount")) if x)
+            cause = "killed by " + _fmt_attacker({"name": blow["source"], "level": d.get("killerLevel"),
+                                                  "player": blow.get("player")}) + (f" ({hit})" if hit else "")
+            others = [a for a in attackers if a.get("name") != blow["source"]]
+            if others:
+                cause += "; also on you: " + ", ".join(_fmt_attacker(a) for a in others)
+        elif attackers:
+            cause = ", ".join(_fmt_attacker(a) for a in attackers)
+        elif d.get("killer"):
+            cause = _fmt_attacker({"name": d["killer"], "level": d.get("killerLevel"),
+                                   "player": d.get("killerIsPlayer")}) + " (target at death)"
+        else:
+            cause = "cause not recorded"
+        lines.append(f"  {d.get('at')} {where} — {cause}" + (" [grouped]" if d.get("grouped") else ""))
+    return lines
+
+
+def mob_lines(hist, level, here, limit=12):
+    """Mobs seen in the zones in `here`, hardest first, flagging those well above the character."""
+    mobs = [dict(m, name=name) for name, m in ((hist or {}).get("mobs") or {}).items()
+            if isinstance(m, dict) and m.get("zone") in here]
+    killers = {}
+    for d in (hist or {}).get("deaths") or []:
+        for a in d.get("attackers") or []:
+            killers[a.get("name")] = killers.get(a.get("name"), 0) + 1
+
+    def rank(m):
+        return (-killers.get(m["name"], 0), 0 if m.get("skull") else 1, -(m.get("max") or 0), m["name"])
+
+    lines = []
+    for m in sorted(mobs, key=rank)[:limit]:
+        notes = []
+        if killers.get(m["name"]):
+            n = killers[m["name"]]
+            notes.append(f"was on you in {n} death{'s' if n != 1 else ''}")
+        if m.get("skull") or (level and (m.get("max") or 0) - level >= MOB_GAP):
+            notes.append(f"{MOB_GAP}+ levels above you")
+        lines.append(f"  {m['name']} — {fmt_seen(m)}" + (" !! " + ", ".join(notes) if notes else ""))
+    if len(mobs) > limit:
+        lines.append(f"  … and {len(mobs) - limit} more")
+    return lines
+
+
+# --- The client's own cache of a quest (tools/wdb.py) against the quest database ---------------
+
+def _ids(values):
+    return {v[0] if isinstance(v, (list, tuple)) else v for v in values or []}
+
+
+def client_quest_lines(cached, db_quest, item_name, npc_name):
+    """What the game client itself holds for a quest: its level, what it asks for and the reward
+    choices, flagging what the quest database has differently. `item_name` and `npc_name` turn
+    an ID into text."""
+    if not cached:
+        return []
+    lines = [f"Client cache: level {cached['level']} (req {cached['min_level']})"
+             + (f", next quest {cached['next']}" if cached.get("next") else "")]
+    needs = [f"{n}x {npc_name(i)}" for i, n in cached.get("npcs") or []]
+    needs += [f"{n}x {item_name(i)} [{i}]" for i, n in cached.get("items") or []]
+    if needs:
+        lines.append("  asks for: " + ", ".join(needs))
+    for label, key in (("always gives", "reward_items"), ("pick one of", "choice_items")):
+        if cached.get(key):
+            lines.append(f"  {label}: " + ", ".join(f"{item_name(i)} [{i}]" for i, _ in cached[key]))
+    if cached.get("money"):
+        lines.append(f"  money: {cached['money'] // 10000}g {cached['money'] // 100 % 100}s {cached['money'] % 100}c")
+    if db_quest:
+        differs = []
+        if db_quest.get("level") != cached["level"] or db_quest.get("req_level") != cached["min_level"]:
+            differs.append(f"database says level {db_quest.get('level')} (req {db_quest.get('req_level')})")
+        objectives = db_quest.get("objectives") or {}
+        db_items, db_npcs = _ids(objectives.get(3)), _ids(objectives.get(1))
+        extra = [item_name(i) for i, _ in cached.get("items") or [] if i not in db_items]
+        gone = [item_name(i) for i in sorted(db_items - {i for i, _ in cached.get("items") or []})]
+        gone += [npc_name(i) for i in sorted(db_npcs - {i for i, _ in cached.get("npcs") or []})]
+        if extra:
+            differs.append("database does not list " + ", ".join(extra))
+        if gone and (cached.get("items") or cached.get("npcs")):
+            differs.append("database also lists " + ", ".join(gone))
+        if differs:
+            lines.append("  !! differs from the quest database (the client is right): " + "; ".join(differs))
+    return lines
