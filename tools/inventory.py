@@ -11,7 +11,9 @@ Sources (read live):
   * Syndicator: bags, bank tabs and mail of every character on the account.
   * Auctionator: AH price database (CBOR blob per realm key) and vendor price cache.
 Rules:
-  * KEEP: config.KEEP_ITEMS, quest items, and items needed by any character's quest log.
+  * KEEP: config.KEEP_ITEMS, quest items, items needed by any character's quest log, and what a
+    character can still use: ammo for the ranged weapon it has equipped, materials of a
+    profession it has, a recipe for one of its professions that it has not learned.
   * TURN IN: bound items that are the objective of a quest their holder has not completed.
   * AUCTION: unbound, seen on the AH, and AH price after the cut beats the vendor price.
   * VENDOR: anything else with a vendor price.
@@ -23,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import advice  # noqa: E402
 import config  # noqa: E402
 from common import (  # noqa: E402
     char_name, collect_items as collect, fits_character, identity_of, is_horde_ok, load_q, money,
@@ -100,7 +103,7 @@ def quest_uses(Q, snaps):
     return log_needs, open_obj
 
 
-def classify(r, Q, prices, vendor_cache, log_needs, open_obj):
+def classify(r, Q, prices, vendor_cache, log_needs, open_obj, ctx=None):
     iid = r["id"]
     vendor = r["sell"] if r["sell"] is not None else vendor_cache.get(iid)
     ah = prices.get(iid) or {}
@@ -120,10 +123,16 @@ def classify(r, Q, prices, vendor_cache, log_needs, open_obj):
         if r["bound"] and iid in open_obj.get(char, {}):
             qid = open_obj[char][iid]
             return "TURN IN", f"{char}: [{qid}] {quest_name(Q, qid)}"
+    # Something a character on the account still uses: its ammo, its profession's materials,
+    # a recipe it has not learned.
+    action, extra = advice.inventory_rule(r, ctx) if ctx else (None, None)
+    if action:
+        return action, extra
+    extra = f" ({extra})" if extra else ""
     if not r["bound"] and ah_net and ah_net > (vendor or 0):
-        return "AUCTION", f"AH {money(ah['min'])} each ({ah.get('seen') or '?'} listed on {ah.get('day')})"
+        return "AUCTION", f"AH {money(ah['min'])} each ({ah.get('seen') or '?'} listed on {ah.get('day')})" + extra
     if vendor:
-        note = f"vendor {money(vendor)} each"
+        note = f"vendor {money(vendor)} each" + extra
         if not r["bound"] and not ah:
             note += " (not seen on AH)"
         return "VENDOR", note
@@ -170,6 +179,7 @@ def main():
     prices, vendor_cache, latest = load_auctionator()
     log_needs, open_obj = quest_uses(Q, snaps)
     rows = collect(snaps)
+    ctx = advice.inventory_context([(char_name(d), snap, hist) for d, (snap, hist) in snaps.items()])
     characters_summary(snaps)
 
     age = (dt.date.today() - latest).days if latest else None
@@ -182,7 +192,7 @@ def main():
 
     groups = {}
     for r in rows.values():
-        action, note = classify(r, Q, prices, vendor_cache, log_needs, open_obj)
+        action, note = classify(r, Q, prices, vendor_cache, log_needs, open_obj, ctx)
         groups.setdefault(action, []).append((r, note))
 
     order = ["TURN IN", "AUCTION", "VENDOR", "USE", "KEEP", "NO VALUE", "UNKNOWN"]

@@ -160,5 +160,43 @@ class MobBookTest(unittest.TestCase):
         self.assertEqual(seen[2254]["name"], "Crushridge Mauler")
 
 
+class InventoryRuleTest(unittest.TestCase):
+    HUNTER = ("Caza", {"equipment": [{"slot": 18, "name": "Quillshooter", "subType": "Armas de fuego"},
+                                      {"slot": 5, "name": "Vest", "subType": "Cuero"}],
+                       "skills": [{"name": "Peletería", "rank": 97}, {"name": "Cocina", "rank": 12}]},
+              {"recipes": {"Peletería": {"list": [{"name": "Botas de cuero gris"}]}}})
+    BANK = ("Banca", {"skills": [{"name": "Encantamiento", "rank": 1}]}, {})
+
+    def setUp(self):
+        self.ctx = advice.inventory_context([self.HUNTER, self.BANK])
+
+    def rule(self, iid, name):
+        return advice.inventory_rule({"id": iid, "name": name}, self.ctx)
+
+    def test_ammo_follows_the_equipped_weapon(self):
+        self.assertEqual(self.rule(3033, "Perdigón sólido"), ("KEEP", "ammo for Caza (Armas de fuego)"))
+        action, note = self.rule(3030, "Flecha navaja")
+        self.assertIsNone(action)
+        self.assertEqual(note, "no weapon of yours shoots it: Caza (Armas de fuego) uses bullets")
+        bow = advice.inventory_context([("Arquera", {"equipment": [{"subType": "Bows"}]}, {})])
+        self.assertEqual(advice.inventory_rule({"id": 3030, "name": "Razor Arrow"}, bow), ("KEEP", "ammo for Arquera (Bows)"))
+        self.assertEqual(advice.inventory_rule({"id": 3030, "name": "Razor Arrow"}, advice.inventory_context([])), (None, None))
+
+    def test_materials_of_a_profession_someone_has_are_kept(self):
+        self.assertEqual(self.rule(4234, "Cuero pesado"), ("KEEP", "leatherworking material for Caza"))
+        no_lw = advice.inventory_context([self.BANK])
+        self.assertEqual(advice.inventory_rule({"id": 4234, "name": "Cuero pesado"}, no_lw), (None, None))
+
+    def test_recipes_not_learned_yet_are_kept_and_known_ones_sold(self):
+        action, note = self.rule(252804, "Patrón: botas de cuero de montañero")
+        self.assertEqual(action, "KEEP")
+        self.assertIn("Caza does not know if it is a leatherworking recipe", note)
+        self.assertEqual(self.rule(1, "Patrón: Botas de cuero gris"), (None, None))       # already known
+        self.assertEqual(self.rule(11164, "Fórmula: encantar arma")[0], "KEEP")           # the bank alt enchants
+        self.assertIn("Banca does not know:", self.rule(11164, "Fórmula: encantar arma")[1])
+        self.assertEqual(self.rule(2, "Planos: hacha de hierro"), (None, None))           # nobody is a blacksmith
+        self.assertEqual(self.rule(3, "Carta: sin relación"), (None, None))
+
+
 if __name__ == "__main__":
     unittest.main()
