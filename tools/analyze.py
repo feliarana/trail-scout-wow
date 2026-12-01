@@ -334,7 +334,7 @@ def abilities(snap):
 
 def addon_load(snap):
     """The last "/scout addons load" report: which addons cost the most."""
-    lines = advice.addon_load_lines(snap) + advice.build_cost_lines(snap)
+    lines = advice.addon_load_lines(snap) + advice.lua_error_lines(snap) + advice.build_cost_lines(snap)
     if lines:
         section("Addon load (measured by /scout addons load)")
         print("\n".join(lines))

@@ -119,6 +119,14 @@ end
 
 function GetTime() return STUB.now end
 
+-- Lua errors: the client's handler, which an addon may wrap. STUB.raise(message) plays an
+-- error of some addon; STUB.shownErrors collects what the client's own handler was given.
+STUB.shownErrors = {}
+local errorHandler = function(message) STUB.shownErrors[#STUB.shownErrors + 1] = message end
+function geterrorhandler() return errorHandler end
+function seterrorhandler(fn) errorHandler = fn end
+function STUB.raise(message) return errorHandler(message) end
+
 C_Timer = {}
 function C_Timer.After(seconds, fn)
   STUB.timers[#STUB.timers + 1] = { at = STUB.now + seconds, fn = fn }

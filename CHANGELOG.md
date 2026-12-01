@@ -3,8 +3,16 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
-## Unreleased
+## TrailScout 1.13.0
 
+- Addon errors are counted. Every Lua error of every addon this session goes under the addon
+  whose file raised it, with the first message and how many different ones there were;
+  actions the game blocked for an addon are counted too. `/scout addons errors` lists them,
+  most first, the Tools page has an **Addon errors** button, and `/scout addons load` shows
+  the count beside what each addon costs: an addon that raises an error on every frame is a
+  common reason for a slow game. Nothing is hidden: errors still reach the game's own window,
+  and with BugGrabber installed TrailScout reads its list and leaves the handler alone.
+  `tools/analyze.py` prints them.
 - Offline tools: an objective item that a quest NPC hands out is no longer shown as a drop.
   `tools/guide.py` says so and names that NPC's other quests with what they ask for (the fish
   of Catch of the Day come from a repeatable quest that wants shellfish), and the

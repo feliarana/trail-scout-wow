@@ -1981,7 +1981,9 @@ test("Tools page: every button answers in a box that can be selected and copied"
       byText[b.text] = b
       assert(type(b.tip) == "string" and #b.tip > 20, "every button says what it does: " .. tostring(b.text))
     end
-    assert(#frame.toolButtons == 7, "buttons: " .. #frame.toolButtons)
+    assert(#frame.toolButtons == 8, "buttons: " .. #frame.toolButtons)
+    STUB.click(byText["Addon errors"])
+    assert(box.text == "no addon errors this session.", box.text)
     STUB.click(byText["Last addon report"])
     assert(box.text == "no addon load report yet: type /scout addons load.", box.text)
     STUB.click(byText["Measure addon load"])
@@ -2023,6 +2025,72 @@ test("Tools page: every button answers in a box that can be selected and copied"
     assert(frame.toolsSelect.text == "Seleccionar todo")
     STUB.click(frame.tabs.tools)
     assert(frame.toolsBox.text:find("habilidades que conoces", 1, true), "Spanish text in the window")
+  `);
+});
+
+test("addon errors: counted per addon with the first message, and still shown by the game", () => {
+  withAddon(ONE_ITEM + ADDON_API, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash("addons errors")
+    assert(STUB.said("no addon errors this session."), "nothing raised yet")
+
+    -- The same error over and over, as a broken OnUpdate does, and a second kind once.
+    for _ = 1, 340 do STUB.raise("Interface/AddOns/Details/core/parser.lua:120: attempt to index field 'actor' (a nil value)") end
+    local bs = string.char(92)  -- a Windows path, with backslashes
+    STUB.raise("Interface" .. bs .. "AddOns" .. bs .. "Details" .. bs .. "frames" .. bs .. "window.lua:8: bad argument #1 to 'pairs'")
+    STUB.raise("|cffff0000Interface/AddOns/TomTom/TomTom.lua:55: attempt to call a nil value|r")
+    STUB.raise("Interface/FrameXML/ChatFrame.lua:1: something of the game itself")
+    STUB.raise("an error with no file in it")
+    STUB.fire("ADDON_ACTION_BLOCKED", "Bartender4", "CastSpellByName()")
+
+    local book = TrailScoutHistory.luaErrors
+    assert(book.total == 345, "total: " .. tostring(book.total))
+    assert(book.addons.Details.n == 341 and book.addons.Details.kinds == 2, "Details: " .. tostring(book.addons.Details.n))
+    assert(book.addons.Details.first:find("parser.lua:120", 1, true), "the first message is kept")
+    assert(book.addons.TomTom.n == 1 and not book.addons.TomTom.first:find("|c", 1, true), "colour codes are stripped")
+    assert(book.addons.Blizzard.n == 1 and book.addons["?"].n == 1, "errors with no addon path")
+    assert(book.addons.Bartender4.n == 1 and book.addons.Bartender4.first == "blocked action: CastSpellByName()", "blocked action")
+    -- Nothing is swallowed: the client's own handler got every error.
+    assert(#STUB.shownErrors == 344, "errors passed on: " .. #STUB.shownErrors)
+
+    STUB.clearChat()
+    slash("addons errors")
+    assert(STUB.said("addon errors this session, most first:"), "header")
+    assert(STUB.chat[2]:find("Details: 341 errors (2 different). First: Interface/AddOns/Details/core/parser.lua:120", 1, true), STUB.chat[2])
+
+    -- The load report shows them beside what the addon costs, and the snapshot keeps them.
+    slash("addons load")
+    STUB.advance(31)
+    assert(STUB.said("341 errors"), "errors missing from the load report")
+    slash("")
+    assert(TrailScoutDB.luaErrors.addons.Details.n == 341, "errors missing from the snapshot")
+
+    -- An error while recording does not loop, and a broken message is still counted.
+    STUB.raise(nil)
+    assert(TrailScoutHistory.luaErrors.total == 346)
+  `);
+  withAddon(ONE_ITEM + `STUB.locale = "esMX"`, LOGIN + `
+    login()
+    STUB.raise("Interface/AddOns/Details/core.lua:1: boom")
+    STUB.clearChat()
+    slash("addons errores")
+    assert(STUB.said("errores de addons en esta sesión, de más a menos:"), "Spanish header")
+    assert(STUB.said("Details: 1 errores (1 distintos). El primero: Interface/AddOns/Details/core.lua:1: boom"), STUB.chat[2])
+  `);
+});
+
+test("addon errors: with BugGrabber installed its list is read and the handler is left alone", () => {
+  withAddon(ONE_ITEM + `
+    local listeners = {}
+    BugGrabber = { RegisterCallback = function(owner, event, fn) listeners[event] = fn end }
+    STUB.bug = function(message) listeners["BugGrabber_BugGrabbed"]("BugGrabber_BugGrabbed", { message = message }) end
+  `, LOGIN + `
+    local before = geterrorhandler()
+    login()
+    assert(geterrorhandler() == before, "the error handler must not be replaced next to BugGrabber")
+    STUB.bug("Interface/AddOns/Questie/Modules/Tracker.lua:9: attempt to compare nil with number")
+    assert(TrailScoutHistory.luaErrors.addons.Questie.n == 1, "BugGrabber's error was not counted")
   `);
 });
 
