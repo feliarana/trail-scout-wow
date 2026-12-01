@@ -449,8 +449,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["(where you accepted it; the turn-in may be elsewhere)"] = "(donde la aceptaste; la entrega puede ser en otro lado)"
   L["route \"%s\": %d stops."] = "ruta \"%s\": %d paradas."
   L["new route loaded: %s (%d stops). Type /scout route to start."] = "ruta nueva cargada: %s (%d paradas). Escribe /scout route para empezar."
-  L["/scout addons: loaded addons that do the same job. /scout addons load: measures for 30 seconds which addons use the most memory and CPU, to find the one slowing the game; /scout addons copy opens the last report to copy."] =
-    "/scout addons: addons cargados que hacen el mismo trabajo. /scout addons load: mide durante 30 segundos qué addons usan más memoria y CPU, para encontrar el que pone lento el juego; /scout addons copy abre el último reporte para copiarlo."
+  L["/scout addons: loaded addons that do the same job. /scout addons load: measures for 30 seconds which addons use the most memory and CPU, to find the one slowing the game; /scout addons copy opens the last report to copy. /scout addons errors: the Lua errors of every addon this session."] =
+    "/scout addons: addons cargados que hacen el mismo trabajo. /scout addons load: mide durante 30 segundos qué addons usan más memoria y CPU, para encontrar el que pone lento el juego; /scout addons copy abre el último reporte para copiarlo. /scout addons errors: los errores de Lua de cada addon en esta sesión."
   L["addon load over %d s: %d addons, %.1f MB, %d fps, sorted by %s."] = "carga de addons en %d s: %d addons, %.1f MB, %d fps, ordenados por %s."
   L["CPU time"] = "tiempo de CPU"
   L["time per frame"] = "tiempo por cuadro"
@@ -471,6 +471,14 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Your abilities, and a slow game"] = "Tus habilidades, y un juego lento"
   L["The Tools page of this window has a button for each of these, and shows the answer in a box you can copy. /scout abilities lists what you have learned: each ability with its highest rank, and your professions with their level. /scout addons load watches every addon for 30 seconds and ranks them by what they cost, to find the one slowing the game; /scout addons copy opens the last report to paste to someone."] =
     "La página Herramientas de esta ventana tiene un botón para cada una de estas cosas y muestra la respuesta en un cuadro que puedes copiar. /scout abilities lista lo que tienes aprendido: cada habilidad con su rango más alto, y tus profesiones con su nivel. /scout addons load observa cada addon durante 30 segundos y los ordena por lo que cuestan, para encontrar el que pone lento el juego; /scout addons copy abre el último reporte para pegárselo a alguien."
+  L["blocked action: "] = "acción bloqueada: "
+  L["no addon errors this session."] = "ningún addon tuvo errores en esta sesión."
+  L["addon errors this session, most first:"] = "errores de addons en esta sesión, de más a menos:"
+  L["%s: %d errors (%d different). First: %s"] = "%s: %d errores (%d distintos). El primero: %s"
+  L["%d errors"] = "%d errores"
+  L["Addon errors"] = "Errores de addons"
+  L["Lua errors and blocked actions of every addon this session, most first. An addon that keeps raising errors slows the game. Same as /scout addons errors."] =
+    "Errores de Lua y acciones bloqueadas de cada addon en esta sesión, de más a menos. Un addon que tira errores todo el tiempo pone lento el juego. Igual que /scout addons errors."
   L["Tools"] = "Herramientas"
   L["My abilities"] = "Mis habilidades"
   L["Last addon report"] = "Último reporte"
@@ -2402,6 +2410,7 @@ local function buildSnapshot()
   section("recipes", function() return TrailScoutHistory and TrailScoutHistory.recipes end)
   section("casts", function() return TrailScoutHistory and TrailScoutHistory.casts end)
   section("addonLoad", function() return TrailScoutHistory and TrailScoutHistory.addonLoad end)
+  section("luaErrors", function() return TrailScoutHistory and TrailScoutHistory.luaErrors end)
   section("selfCost", function()
     local rows, total = {}, 0
     for label, c in pairs(session.costs) do
@@ -2486,6 +2495,8 @@ if not (frame.RegisterUnitEvent and pcall(frame.RegisterUnitEvent, frame, "UNIT_
   pcall(frame.RegisterEvent, frame, "UNIT_SPELLCAST_SUCCEEDED")
 end
 pcall(frame.RegisterEvent, frame, "PLAYER_REGEN_DISABLED")
+pcall(frame.RegisterEvent, frame, "ADDON_ACTION_BLOCKED")
+pcall(frame.RegisterEvent, frame, "ADDON_ACTION_FORBIDDEN")
 for event in pairs(HEAVY_EVENTS) do pcall(frame.RegisterEvent, frame, event) end
 function session.onEvent(_, event, arg1, arg2, arg3, arg4)
   if HEAVY_EVENTS[event] then
@@ -2502,6 +2513,7 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
     end)
     onXPUpdate()
     requestRosters()
+    if session.hookErrors then pcall(session.hookErrors) end
     pcall(share.register)
     if C_Timer then
       C_Timer.After(10, function() scheduleAlerts() end)
@@ -2539,6 +2551,8 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
     pcall(combat.onCast, arg1, arg3)  -- (unit, cast GUID, spell id)
   elseif event == "PLAYER_REGEN_DISABLED" then
     pcall(combat.onFight)
+  elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+    if session.onBlocked then pcall(session.onBlocked, arg1, arg2) end
   elseif event == "QUEST_LOG_UPDATE" then
     session.routeLogDirty = true
     macro.refreshSoon()
@@ -4610,6 +4624,7 @@ function addonLoad.line(row)
   if row.cpu then parts[#parts + 1] = string.format("CPU %.1f ms/s", row.cpu) end
   if row.frame then parts[#parts + 1] = string.format(T("%.2f ms/frame"), row.frame) end
   if row.peak then parts[#parts + 1] = string.format(T("peak %.1f ms"), row.peak) end
+  if (row.errors or 0) > 0 then parts[#parts + 1] = string.format(T("%d errors"), row.errors) end
   return row.name .. ": " .. table.concat(parts, ", ")
 end
 
@@ -4643,6 +4658,8 @@ function addonLoad.finish(first)
     if now.cpu and before.cpu then row.cpu = math.floor((now.cpu - before.cpu) / seconds * 10 + 0.5) / 10 end
     if now.frame then row.frame = math.floor(now.frame * 100 + 0.5) / 100; hasFrame = true end
     if now.peak then row.peak = math.floor(now.peak * 10 + 0.5) / 10 end
+    local raised = TrailScoutHistory and TrailScoutHistory.luaErrors and TrailScoutHistory.luaErrors.addons[name]
+    if raised and (raised.n or 0) > 0 then row.errors = raised.n end
     total = total + now.mem
     rows[#rows + 1] = row
   end
@@ -4709,6 +4726,125 @@ function addonLoad.text()
   return table.concat(lines, "\n")
 end
 
+----------------------------------------------------------------------------------------
+-- Lua errors of every addon, this session. An addon that raises the same error on every
+-- frame is a common reason for a slow game, and the load report could not see it. Each
+-- error is counted under the addon whose file raised it, with the first message; blocked
+-- actions (the game refusing something to an addon) are counted too. Nothing is swallowed:
+-- the error still goes to whatever showed it before (the game's own window, or BugSack).
+----------------------------------------------------------------------------------------
+addonLoad.maxOwners, addonLoad.maxSeen = 40, 300
+
+function addonLoad.errorBook()
+  local h = history()
+  if type(h.luaErrors) ~= "table" then
+    h.luaErrors = { since = date("%Y-%m-%d %H:%M"), total = 0, addons = {} }
+  end
+  return h.luaErrors
+end
+
+-- Whose error it is: the addon folder in the file path the message starts with.
+function addonLoad.errorOwner(message)
+  local name = message:match("[Ii]nterface[/\\]+[Aa]dd[Oo]ns[/\\]+([^/\\]+)[/\\]")
+  if name then return name end
+  if message:find("[Ii]nterface[/\\]") or message:find("Blizzard_", 1, true) then return "Blizzard" end
+  return "?"
+end
+
+-- Counts one error. `owner` is given for a blocked action, where the game names the addon.
+function addonLoad.onError(message, owner)
+  if addonLoad.recording then return end  -- an error raised in here must not come back in
+  addonLoad.recording = true
+  pcall(function()
+    message = plain(message)
+    if type(message) ~= "string" then message = tostring(message) end
+    -- The same error repeats thousands of times: after the first, only a counter moves.
+    local entry = addonLoad.errorSeen and addonLoad.errorSeen[message]
+    local book = addonLoad.errorBook()
+    if not entry then
+      owner = plain(owner)
+      if type(owner) ~= "string" or owner == "" then owner = addonLoad.errorOwner(message) end
+      entry = book.addons[owner]
+      if not entry then
+        local owners = 0
+        for _ in pairs(book.addons) do owners = owners + 1 end
+        if owners >= addonLoad.maxOwners then owner = "?" end
+        entry = book.addons[owner] or { n = 0, kinds = 0 }
+        book.addons[owner] = entry
+      end
+      entry.kinds = entry.kinds + 1
+      if not entry.first then
+        entry.first = message:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("%s+", " "):sub(1, 240)
+      end
+      addonLoad.errorSeen = addonLoad.errorSeen or {}
+      if (addonLoad.seenCount or 0) < addonLoad.maxSeen then
+        addonLoad.errorSeen[message] = entry
+        addonLoad.seenCount = (addonLoad.seenCount or 0) + 1
+      end
+    end
+    entry.n = entry.n + 1
+    entry.last = time()
+    book.total = (book.total or 0) + 1
+  end)
+  addonLoad.recording = nil
+end
+
+-- Called once at login. With BugGrabber installed its own list is the source; otherwise
+-- the game's error handler is wrapped, and the previous one still runs.
+function session.hookErrors()
+  if addonLoad.hooked then return end
+  addonLoad.hooked = true
+  history().luaErrors = nil  -- errors are per session
+  addonLoad.errorSeen, addonLoad.seenCount = {}, 0
+  if type(BugGrabber) == "table" and type(BugGrabber.RegisterCallback) == "function" then
+    local ok = pcall(BugGrabber.RegisterCallback, addonLoad, "BugGrabber_BugGrabbed", function(_, bug)
+      addonLoad.onError(type(bug) == "table" and bug.message or bug)
+    end)
+    if ok then
+      addonLoad.errorSource = "BugGrabber"
+      return
+    end
+  end
+  if type(geterrorhandler) == "function" and type(seterrorhandler) == "function" then
+    local previous = geterrorhandler()
+    seterrorhandler(function(message, ...)
+      addonLoad.onError(message)
+      if type(previous) == "function" then return previous(message, ...) end
+    end)
+    addonLoad.errorSource = "handler"
+  end
+end
+
+-- The game refused an action to an addon (a protected function, or one called in combat).
+function session.onBlocked(addon, what)
+  addonLoad.onError(T("blocked action: ") .. tostring(plain(what) or "?"), addon)
+end
+
+-- { { name, n, kinds, first }, ... } with the addon that raised the most errors first.
+function addonLoad.errorRows()
+  local book = TrailScoutHistory and TrailScoutHistory.luaErrors
+  local rows = {}
+  for name, entry in pairs(type(book) == "table" and book.addons or {}) do
+    rows[#rows + 1] = { name = name, n = entry.n or 0, kinds = entry.kinds or 0, first = entry.first }
+  end
+  table.sort(rows, function(a, b)
+    if a.n ~= b.n then return a.n > b.n end
+    return a.name < b.name
+  end)
+  return rows
+end
+
+function addonLoad.errorLines()
+  local rows = addonLoad.errorRows()
+  if #rows == 0 then return { T("no addon errors this session.") } end
+  local lines = { T("addon errors this session, most first:") }
+  for _, row in ipairs(rows) do
+    lines[#lines + 1] = string.format(T("%s: %d errors (%d different). First: %s"), row.name, row.n, row.kinds,
+      tostring(row.first))
+  end
+  return lines
+end
+
 function addonLoad.start()
   if addonLoad.running then
     say(T("already measuring, wait for the report."))
@@ -4746,6 +4882,10 @@ function addonLoad.command(arg)
     addonLoad.copy()
     return
   end
+  if arg == "errors" or arg == "errores" then
+    for _, line in ipairs(addonLoad.errorLines()) do say(line) end
+    return
+  end
   local a = getAddons()
   say(string.format(T("%d addons loaded (of %d installed)."), #a.loaded, a.total))
   if #a.overlaps == 0 then
@@ -4772,7 +4912,7 @@ local HELP_LINES = {
   "/scout share: sends the loaded route to your group; members with TrailScout take it with /scout share accept, everyone else sees the current stop in party chat.",
   "/scout ready: says in party chat what you are short of before a dungeon (gear, bags, supplies, drinks); members with TrailScout answer with theirs.",
   "/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it.",
-  "/scout addons: loaded addons that do the same job. /scout addons load: measures for 30 seconds which addons use the most memory and CPU, to find the one slowing the game; /scout addons copy opens the last report to copy.",
+  "/scout addons: loaded addons that do the same job. /scout addons load: measures for 30 seconds which addons use the most memory and CPU, to find the one slowing the game; /scout addons copy opens the last report to copy. /scout addons errors: the Lua errors of every addon this session.",
   "/scout config: a window with every switch and the full help (also on the minimap button).",
   "Privacy: the snapshot and the copy box include names of party members, friends, guild and communities. It stays on your computer until you paste or share it.",
 }
@@ -5240,7 +5380,7 @@ local function buildOptions()
   -- about. Every answer lands in the box below, which can be selected and copied.
   local tools = frame.pages.tools
   local toolsScroll = make("ScrollFrame", "TrailScoutToolsScroll", tools, "UIPanelScrollFrameTemplate")
-  toolsScroll:SetPoint("TOPLEFT", 0, -128)
+  toolsScroll:SetPoint("TOPLEFT", 0, -158)
   toolsScroll:SetPoint("BOTTOMRIGHT", -26, 0)
   local box = make("EditBox", nil, toolsScroll)
   box:SetMultiLine(true)
@@ -5292,6 +5432,10 @@ local function buildOptions()
       { T("Check my addons"), T("Lists the addons you have that do the same job twice. Same as /scout addons."),
         function() addonLoad.command() end },
     } },
+    { "", {
+      { T("Addon errors"), T("Lua errors and blocked actions of every addon this session, most first. An addon that keeps raising errors slows the game. Same as /scout addons errors."),
+        function() return table.concat(addonLoad.errorLines(), "\n\n") end },
+    } },
     { T("Group"), {
       { T("Share route"), T("Sends the loaded route to your party. Same as /scout share."),
         function() share.command("") end },
@@ -5314,13 +5458,13 @@ local function buildOptions()
     end
   end
   local resultLabel = tools:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  resultLabel:SetPoint("TOPLEFT", 0, -103)
+  resultLabel:SetPoint("TOPLEFT", 0, -133)
   resultLabel:SetText(T("Result"))
   frame.toolsSelect = tip(button(tools, T("Select all"), 144, function()
     box:SetFocus()
     box:HighlightText()
   end), T("Selects the whole text: then press Ctrl+C to copy it and paste it anywhere."))
-  frame.toolsSelect:SetPoint("TOPLEFT", 118, -98)
+  frame.toolsSelect:SetPoint("TOPLEFT", 118, -128)
   local toolsHint = tools:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   toolsHint:SetPoint("LEFT", frame.toolsSelect, "RIGHT", 8, 0)
   toolsHint:SetText(T("then Ctrl+C to copy"))

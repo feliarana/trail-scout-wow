@@ -185,6 +185,17 @@ class AddonLoadTest(unittest.TestCase):
             "TrailScout itself: 31.5 KB/s allocated over 100 s, by event and timer:",
             "  QUEST_LOG_UPDATE: 30.0 KB/s (3000 KB in 40 calls)"])
 
+    def test_addon_errors_are_listed_most_first(self):
+        snap = {"luaErrors": {"since": "2026-12-01 12:00", "total": 342, "addons": {
+            "TomTom": {"n": 1, "kinds": 1, "first": "TomTom.lua:55: nil"},
+            "Details": {"n": 341, "kinds": 2, "first": "parser.lua:120: attempt to index nil"}}}}
+        lines = advice.lua_error_lines(snap)
+        self.assertEqual(lines[0], "Addon errors since 2026-12-01 12:00: 342 in all, most first:")
+        self.assertEqual(lines[1], "  Details: 341 errors (2 different). First: parser.lua:120: attempt to index nil")
+        self.assertIn("TomTom: 1 errors", lines[2])
+        self.assertEqual(advice.lua_error_lines({}), [])
+        self.assertEqual(advice.lua_error_lines({"luaErrors": {"addons": {}}}), [])
+
     def test_nothing_without_a_report(self):
         self.assertEqual(advice.addon_load_lines({}), [])
 

@@ -171,7 +171,7 @@ English or the client language (`17`, `barrens`, `"Mil Agujas"`).
 
 | Script | Purpose |
 |---|---|
-| `tools/analyze.py [--char NAME] [zone …]` | Character summary, recent deaths with their attackers, mobs seen in the zone, the abilities learned with their highest rank, how often each ability is used and which never are, the last addon load report (`/scout addons load`: which addons cost the most), where talent and perk points can go, professions, bank and mail, turn-ins, progress, unlocks, available quests |
+| `tools/analyze.py [--char NAME] [zone …]` | Character summary, recent deaths with their attackers, mobs seen in the zone, the abilities learned with their highest rank, how often each ability is used and which never are, the last addon load report (`/scout addons load`: which addons cost the most), the Lua errors each addon raised this session, where talent and perk points can go, professions, bank and mail, turn-ins, progress, unlocks, available quests |
 | `tools/guide.py [--char NAME] <questID …>` | Start, turn-in, text, objectives with levels, ELITE and spawn clusters; what the game showed for a mob the player already met (`seen in game`); what the client's own cache holds for the quest (objectives, reward choices) and where the database differs; for a bought item, who sells it in the player's zone and the turn-in zone |
 | `tools/route_check.py [--char NAME] ZONE:X,Y …` | Distance of each logged quest to a route, and XP at the current level |
 | `tools/quest_value.py [--char NAME]` | Every logged quest ranked by estimated XP per minute, with minutes, quest XP and kill XP; other zones are timed from arriving there |

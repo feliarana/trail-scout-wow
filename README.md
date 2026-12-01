@@ -85,6 +85,7 @@ for another, so get those two yourself.
 | `/scout alerts on` / `off` | Turn the reminders on or off. |
 | `/scout abilities` | Lists what you have learned: each ability with its highest rank, and your skills with their level. |
 | `/scout addons` | Lists addons you have that do the same job twice. |
+| `/scout addons errors` | Lua errors and blocked actions of every addon this session, the addon with the most first. |
 | `/scout addons load` | Measures for 30 seconds which addons use the most memory and CPU, for finding the addon that makes the game slow. A link in chat, or `/scout addons copy`, opens the report in a box to copy. |
 | `/reload` | Saves the full snapshot to disk (only needed for the offline tools below). |
 

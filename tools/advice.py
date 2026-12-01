@@ -321,6 +321,26 @@ def addon_load_lines(snap):
     return lines
 
 
+ERRORS_SHOWN = 10
+
+
+def lua_error_lines(snap):
+    """Lua errors and blocked actions of every addon in the session (snapshot "luaErrors")."""
+    book = snap.get("luaErrors") or {}
+    addons = book.get("addons") or {}
+    rows = sorted(((name, e) for name, e in addons.items() if isinstance(e, dict)),
+                  key=lambda row: (-(row[1].get("n") or 0), row[0]))
+    if not rows:
+        return []
+    lines = [f"Addon errors since {book.get('since', '?')}: {book.get('total', 0)} in all, most first:"]
+    for name, entry in rows[:ERRORS_SHOWN]:
+        lines.append(f"  {name}: {entry.get('n', 0)} errors ({entry.get('kinds', 0)} different). "
+                     f"First: {entry.get('first', '?')}")
+    if len(rows) > ERRORS_SHOWN:
+        lines.append(f"  ... and {len(rows) - ERRORS_SHOWN} more addons")
+    return lines
+
+
 def build_cost_lines(snap):
     """What TrailScout's own periodic snapshot costs (snapshot "buildCost")."""
     lines = []

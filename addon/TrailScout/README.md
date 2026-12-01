@@ -64,6 +64,7 @@ required dependency would stop TrailScout from loading at all without them.
 |---|---|
 | `/scout [question]` (older aliases `/wow`, `/feli`) | Builds the snapshot now and opens a copy box with a one-line summary to paste into a chat. The optional question is stored in the snapshot. Type `/reload` afterwards to write the full snapshot to disk. |
 | `/scout addons` | Lists loaded addons that do the same job (bags, damage meters, action bars, quest auto-accept, map coordinates, fast loot, vendor prices…). Leatrix Plus and ElvUI only clash if the matching option is on. |
+| `/scout addons errors` | Lists the Lua errors of every addon this session: the addon (from the file path in the message), how many errors and how many different ones, and the first message. Actions the game blocked for an addon are counted too. Errors are not hidden: they still go to the game's own error window, or to BugSack when BugGrabber is installed, in which case its list is read and the error handler is left alone. |
 | `/scout abilities` | Prints each known ability once with the highest rank learned, per spellbook tab (passives left out), then the skills with their level. Asking `/scout` about abilities, spells or ranks adds the list to the summary. |
 | `/scout addons load` | Watches every loaded addon for 30 seconds, reading its memory each second, and ranks them by cost: memory, memory allocated per second (the rises only, so a garbage collection does not hide it), and CPU time when the `scriptProfile` CVar is on (`/console scriptProfile 1`, then `/reload`; turn it off afterwards, measuring slows the game) or the client has `C_AddOnProfiler`. Prints the top 8 and a **[Copy the report]** link; the link, or `/scout addons copy`, opens the copy box with the full report (the last one is kept across sessions). |
 | `/scout alerts` | Shows the upkeep alert thresholds and runs a check now. |
@@ -211,6 +212,7 @@ is stored under `errors`.
 | `lastQuestWindow`, `lastTrainer`, `lastMerchant` | Last quest reward window, trainer and vendor opened, with items and costs |
 | `lastRolls` | Last 10 loot roll verdicts |
 | `addons` | Loaded addon names, installed count and overlapping groups |
+| `luaErrors` | Lua errors this session: `since`, `total`, and per addon `n` errors, `kinds` different messages, the `first` message and the time of the `last` one |
 | `selfCost` | Memory TrailScout allocated this session, booked by event name and timer: `seconds`, `kbPerSecond` and the 12 heaviest (`key`, `kb`, `n` calls) |
 | `buildCost` | What building this snapshot cost: `kb` allocated and `ms` spent, the 8 heaviest sections (`top`) and the KB of the last Scout macro refresh (`macro`) |
 | `addonLoad` | The last `/scout addons load` report: when, frame rate, latency, total addon memory and the 40 costliest addons (`mem` in KB, `grow` in KB allocated per second, `cpu` in ms per second, `frame` and `peak` in ms) |
