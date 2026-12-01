@@ -469,8 +469,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["/scout macro writes a macro named Scout that targets the mobs of your open quests near you, marks the one it finds and attacks. Drag it to a bar once: it keeps itself up to date as your quests and position change. /scout macro noattack only targets and marks, /scout macro off stops updating it."] =
     "/scout macro escribe una macro llamada Scout que selecciona a los enemigos de tus misiones abiertas que tienes cerca, marca al que encuentra y ataca. Arrástrala a una barra una sola vez: se actualiza sola cuando cambian tus misiones y tu posición. /scout macro noattack solo selecciona y marca, /scout macro off deja de actualizarla."
   L["Your abilities, and a slow game"] = "Tus habilidades, y un juego lento"
-  L["The Tools page of this window has a button for each of these, and shows the answer in a box you can copy. /scout abilities lists what you have learned: each ability with its highest rank, and your professions with their level. /scout addons load watches every addon for 30 seconds and ranks them by what they cost, to find the one slowing the game; /scout addons copy opens the last report to paste to someone."] =
-    "La página Herramientas de esta ventana tiene un botón para cada una de estas cosas y muestra la respuesta en un cuadro que puedes copiar. /scout abilities lista lo que tienes aprendido: cada habilidad con su rango más alto, y tus profesiones con su nivel. /scout addons load observa cada addon durante 30 segundos y los ordena por lo que cuestan, para encontrar el que pone lento el juego; /scout addons copy abre el último reporte para pegárselo a alguien."
+  L["The Tools page of this window has a button for each of these, and shows the answer in a box you can copy. /scout abilities lists what you have learned: each ability with its highest rank, and your professions with their level. /scout addons load watches every addon for 30 seconds and ranks them by what they cost, to find the one slowing the game; /scout addons copy opens the last report to paste to someone. /scout addons errors lists the Lua errors each addon raised this session: one that keeps failing slows the game too."] =
+    "La página Herramientas de esta ventana tiene un botón para cada una de estas cosas y muestra la respuesta en un cuadro que puedes copiar. /scout abilities lista lo que tienes aprendido: cada habilidad con su rango más alto, y tus profesiones con su nivel. /scout addons load observa cada addon durante 30 segundos y los ordena por lo que cuestan, para encontrar el que pone lento el juego; /scout addons copy abre el último reporte para pegárselo a alguien. /scout addons errors lista los errores de Lua que tuvo cada addon en esta sesión: uno que falla todo el tiempo también pone lento el juego."
   L["blocked action: "] = "acción bloqueada: "
   L["errors cannot be counted here: another addon owns the error handler, or this client does not allow it."] =
     "aquí no se pueden contar los errores: otro addon maneja los errores, o este cliente no lo permite."
@@ -5056,7 +5056,7 @@ local HELP_TOPICS = {
   { "The Scout macro",
     "/scout macro writes a macro named Scout that targets the mobs of your open quests near you, marks the one it finds and attacks. Drag it to a bar once: it keeps itself up to date as your quests and position change. /scout macro noattack only targets and marks, /scout macro off stops updating it." },
   { "Your abilities, and a slow game",
-    "The Tools page of this window has a button for each of these, and shows the answer in a box you can copy. /scout abilities lists what you have learned: each ability with its highest rank, and your professions with their level. /scout addons load watches every addon for 30 seconds and ranks them by what they cost, to find the one slowing the game; /scout addons copy opens the last report to paste to someone." },
+    "The Tools page of this window has a button for each of these, and shows the answer in a box you can copy. /scout abilities lists what you have learned: each ability with its highest rank, and your professions with their level. /scout addons load watches every addon for 30 seconds and ranks them by what they cost, to find the one slowing the game; /scout addons copy opens the last report to paste to someone. /scout addons errors lists the Lua errors each addon raised this session: one that keeps failing slows the game too." },
   { "Other addons",
     "Questie and TomTom are optional and only used by /whereis and /scout route. /scout addons lists addons you have that do the same job twice. The offline tools can also read Syndicator (bank and mail) and Auctionator (prices)." },
 }
@@ -5408,8 +5408,7 @@ local function buildOptions()
   -- about. Every answer lands in the box below, which can be selected and copied.
   local tools = frame.pages.tools
   local toolsScroll = make("ScrollFrame", "TrailScoutToolsScroll", tools, "UIPanelScrollFrameTemplate")
-  toolsScroll:SetPoint("TOPLEFT", 0, -158)
-  toolsScroll:SetPoint("BOTTOMRIGHT", -26, 0)
+  toolsScroll:SetPoint("BOTTOMRIGHT", -26, 0)  -- its top is set below, under the buttons
   local box = make("EditBox", nil, toolsScroll)
   box:SetMultiLine(true)
   box:SetAutoFocus(false)
@@ -5459,8 +5458,6 @@ local function buildOptions()
         function() return addonLoad.text() end },
       { T("Check my addons"), T("Lists the addons you have that do the same job twice. Same as /scout addons."),
         function() addonLoad.command() end },
-    } },
-    { "", {
       { T("Addon errors"), T("Lua errors and blocked actions of every addon this session, most first. An addon that keeps raising errors slows the game. Same as /scout addons errors."),
         function() return table.concat(addonLoad.errorLines(), "\n\n") end },
     } },
@@ -5473,26 +5470,37 @@ local function buildOptions()
         function() macro.command("") end },
     } },
   }
+  -- Laid out from the list: three buttons to a row beside the group's name, a group with
+  -- more wraps onto the next row, and the result box starts under the last row. Adding a
+  -- tool is one entry above; nothing here holds a position by hand.
+  local PER_ROW, ROW_HEIGHT, FIRST_COLUMN, COLUMN_WIDTH = 3, 30, 118, 150
   frame.toolButtons = {}
-  for rowIndex, group in ipairs(toolGroups) do
+  local row = 0
+  for _, group in ipairs(toolGroups) do
     local label = tools:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    label:SetPoint("TOPLEFT", 0, -(rowIndex - 1) * 30 - 5)
+    label:SetPoint("TOPLEFT", 0, -row * ROW_HEIGHT - 5)
     label:SetText(group[1])
-    for column, tool in ipairs(group[2]) do
+    for index, tool in ipairs(group[2]) do
+      local column = (index - 1) % PER_ROW
+      if index > 1 and column == 0 then row = row + 1 end
       local run = tool[3]
       local b = tip(button(tools, tool[1], 144, function() runTool(run) end), tool[2])
-      b:SetPoint("TOPLEFT", 118 + (column - 1) * 150, -(rowIndex - 1) * 30)
+      b:SetPoint("TOPLEFT", FIRST_COLUMN + column * COLUMN_WIDTH, -row * ROW_HEIGHT)
       frame.toolButtons[#frame.toolButtons + 1] = b
     end
+    row = row + 1
   end
+  local buttonsEnd = row * ROW_HEIGHT
+  frame.toolRows = row
+  toolsScroll:SetPoint("TOPLEFT", 0, -(buttonsEnd + 38))
   local resultLabel = tools:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  resultLabel:SetPoint("TOPLEFT", 0, -133)
+  resultLabel:SetPoint("TOPLEFT", 0, -(buttonsEnd + 13))
   resultLabel:SetText(T("Result"))
   frame.toolsSelect = tip(button(tools, T("Select all"), 144, function()
     box:SetFocus()
     box:HighlightText()
   end), T("Selects the whole text: then press Ctrl+C to copy it and paste it anywhere."))
-  frame.toolsSelect:SetPoint("TOPLEFT", 118, -128)
+  frame.toolsSelect:SetPoint("TOPLEFT", FIRST_COLUMN, -(buttonsEnd + 8))
   local toolsHint = tools:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   toolsHint:SetPoint("LEFT", frame.toolsSelect, "RIGHT", 8, 0)
   toolsHint:SetText(T("then Ctrl+C to copy"))
