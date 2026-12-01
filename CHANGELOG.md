@@ -3,6 +3,25 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## TrailScout 1.12.2
+
+- `/whereis map` after following a party member opens the map on them: the last place was
+  written to the wrong variable, so the map stayed on the previous search.
+- The window's Help page explains the features added since 1.11: playing in a group, the
+  Scout macro, and the Tools page with your abilities and the addon load report.
+- The addon load report's units are translated (ms per frame, peak).
+- Tests: the route check, the inventory classifier and following a party member are covered,
+  and `tests/coverage_tools.py` reports line coverage of the tools with nothing to install.
+- Offline tools: `tools/map_route.py` says which quest stops it left out when they have
+  nothing in the route's zone, and how to place them; they used to vanish without a word.
+- Offline tools: the XP-per-minute estimate times the mob worth killing when several drop an
+  objective item about as often. It used to take the first one listed, often a gray mob, and
+  a quest like Centaur Bounty looked worthless.
+- Offline tools: `tools/guide.py` shows the quest XP the game reports for a quest in the log,
+  as `tools/analyze.py` does, not the database's guess for the level.
+- Offline tools: Mulgore and Desolace are neighbours (Skyview Mesa opens on foot into east
+  Desolace), so nearby-quest searches cover both.
+
 ## TrailScout 1.12.1
 
 - Offline tools: with RestedXP (RXPGuides) installed, `tools/analyze.py` prints RestedXP's

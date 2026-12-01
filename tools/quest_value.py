@@ -109,6 +109,21 @@ def _average_level(source):
         return None
 
 
+def _best_source(sources, level):
+    """The mob a player would farm for an objective: among those that drop it about as often
+    as the best one, the mob that pays the most XP for the time it takes. Many mobs drop the
+    same item (every centaur an ear), and timing the first, lowest one made such a quest look
+    worthless to a player for whom that mob is gray."""
+    best = max((s.get("drop") or 0) for s in sources)
+
+    def worth(source):
+        mob_level = _average_level(source) or level
+        elite = bool(source.get("elite"))
+        return (mob_xp(level, int(round(mob_level)), elite) / kill_seconds(level, mob_level, elite),
+                source.get("drop") or 0)
+    return max((s for s in sources if (s.get("drop") or 0) >= 0.8 * best), key=worth)
+
+
 def _remaining(target, log_quest):
     """(remaining count, done, known) for a target, matched to the snapshot objective by its
     client-language name."""
@@ -179,7 +194,7 @@ def estimate(Q, quest, log_quest, level, start, sizes, ui_map_of):
             if target["kind"] == "object" or not sources:
                 seconds += remaining * (LOOT_SEC + BETWEEN_KILLS_SEC)
                 continue
-            source = max(sources, key=lambda s: s.get("drop") or 0)
+            source = _best_source(sources, level)
             mob_level = _average_level(source) or level
             kills = remaining
             if target["kind"] == "item":

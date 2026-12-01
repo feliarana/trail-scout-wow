@@ -192,6 +192,7 @@ quests and NPCs the way your game client shows them.
 | `quest_value.py` | Every logged quest ranked by estimated XP per minute: minutes to finish it from where the character stands, quest XP plus the XP of the kills it needs. Quests of the current zone first, other zones timed from arriving there. A model for ranking and for spotting quests not worth doing, not a schedule |
 | `map_route.py` | A numbered route for the in-game world map. With no arguments it plans the whole zone and follows quest chains: logged quests, the quests their turn-ins unlock, and new quests worth picking up, each stop after what it needs and within the room left in the quest log. With quest IDs or waypoints it routes just those, one pin per spot. Writes it into the addon for `/scout route` (`--addon`), as a [wow-ai](https://github.com/chelinho139/wow-ai) map layer, or as TomTom `/way` lines (`--tomtom`) |
 | `inventory.py` | Vendor / auction / use / keep / turn-in for every character's bags, bank and mail, with Auctionator prices |
+| `rxp_weights.py` | RestedXP's stat weights for Forever for your class and level bracket, read from your own RXPGuides folder, as a `/scout weights` line per spec to type in game. |
 | `build_q.py` | Builds the `data/Q.pkl` cache from QuestieDB plus real Forever quest XP (the other tools rebuild it when stale) |
 
 Nothing from the game is copied here: tools always read the live files under `WOW_DIR`.
@@ -367,6 +368,7 @@ as Lua 5.1, the version the game runs.
 npm install   # once; needs Node.js 22+
 npm test
 .venv/bin/python -m unittest discover -s tests -p "test_*.py"   # offline tools
+.venv/bin/python tests/coverage_tools.py                        # which tool lines the tests run
 ```
 
 `addon/TrailScout/Route.lua` is tracked as an empty placeholder (the client only finds addon

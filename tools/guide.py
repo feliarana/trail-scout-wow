@@ -28,7 +28,7 @@ def clusters_for(points):
     return sorted(found, key=lambda c: -c[0])[:TOP_CLUSTERS]
 
 
-def show(Q, qid, level, here=None, seen=None):
+def show(Q, qid, level, here=None, seen=None, client_xp=None):
     seen = seen or {}
     q = Q["quests"].get(qid)
     if not q:
@@ -39,7 +39,9 @@ def show(Q, qid, level, here=None, seen=None):
         return
     print(f"\n### [{qid}] {quest_name(Q, qid)}")
     zone = zone_name(Q, q["zone"]) if q["zone"] else "?"
-    print(f"Level {q['level']} (req {q['req_level']}) · {zone} · {fmt_xp(q, level)} at level {level}"
+    # What the client pays for a quest in the log beats the database's guess for the level.
+    xp = f"{client_xp} XP (from the game)" if client_xp else fmt_xp(q, level)
+    print(f"Level {q['level']} (req {q['req_level']}) · {zone} · {xp} at level {level}"
           + ("" if fits_character(q) else " · !! not available to this character's race/class"))
     for loc in locate(Q, q["start_npcs"], q["start_objects"]):
         print(f"Start: {fmt_loc(Q, loc)}")
@@ -106,10 +108,11 @@ def main():
         snap, hist = load_snapshot()
         level, here = snap.get("level") or 60, player_zone(Q, snap)
         seen = advice.seen_by_id(hist)
+        logged = {q.get("id"): q.get("xp") for q in snap.get("quests") or []}
     except (Exception, SystemExit):  # no snapshot: still print the guide
-        level, here, seen = 60, None, {}
+        level, here, seen, logged = 60, None, {}, {}
     for arg in sys.argv[1:]:
-        show(Q, int(arg), level, here, seen)
+        show(Q, int(arg), level, here, seen, logged.get(int(arg)))
 
 
 if __name__ == "__main__":

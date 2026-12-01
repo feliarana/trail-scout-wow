@@ -116,6 +116,8 @@ _NEIGHBOR_PAIRS = [
     (331, 361), (331, 148), (85, 130), (85, 1497), (85, 16611), (85, 28), (1497, 16611),
     (130, 267), (267, 36), (267, 45), (267, 47), (45, 11), (45, 47), (33, 10), (33, 40),
     (10, 40), (15, 440),
+    # Forever: Skyview Mesa (north-west Mulgore) opens on foot into east Desolace.
+    (215, 405),
 ]
 NEIGHBORS = {}
 for _a, _b in _NEIGHBOR_PAIRS:

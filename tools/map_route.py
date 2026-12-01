@@ -580,7 +580,15 @@ def main():
 
         dropped = []
         if args:
-            stops = [s for arg in args for s in parse_stop(Q, snap, arg, zone, start)]
+            stops = []
+            for arg in args:
+                found = parse_stop(Q, snap, arg, zone, start)
+                # A quest with nothing in the route's zone used to vanish without a word.
+                if not found:
+                    print(f"Left out: {arg} has no stop in {zone_name(Q, zone)}. Quest stops are placed "
+                          "in one zone: pass --zone ZONE, or give the place as ZONE:X,Y=quest:ID:label",
+                          file=sys.stderr)
+                stops += found
             stops = order_stops(stops, start, zone) if optimize else phase_order(stops)
         else:
             # The whole zone: logged quests, what their turn-ins unlock, new quests to pick up.
