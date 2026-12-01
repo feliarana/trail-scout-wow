@@ -28,6 +28,28 @@ no hard wraps, because some Markdown editors turn every line break into a visibl
 written as **Step 1.** paragraphs, not as a numbered list: the CurseForge app shows ordered
 lists without their numbers.
 
+## Images
+
+Top addon pages run on pictures: a few hundred words and from 3 to 24 images, where this page
+had 1,300 words and none. The description opens with `assets/banner.png` (drawn by
+`assets/make_banner.py`), linked from the `main` branch, so it only shows once it is merged.
+
+Screenshots are real, taken in game (CurseForge asks for a disclaimer on generated or edited
+ones). Save them as PNG in `assets/screenshots/` with these names, then upload the same files
+to the project's **Gallery** and add each to the description under its feature, as
+`![what it shows](https://raw.githubusercontent.com/feliarana/trail-scout-wow/main/assets/screenshots/NAME.png)`.
+Crop to the part that matters; hide other players' names when they show.
+
+| File | What to capture | How to get there |
+|---|---|---|
+| `01-window-start.png` | The TrailScout window on its Start page, with the question buttons | Click the minimap button |
+| `02-copy-box.png` | The copy box with the summary selected | Click *What should I do next?* |
+| `03-route.png` | The world map with the numbered stops of a route, and the arrow | `/scout route`, then open the map |
+| `04-whereis.png` | Chat with a `/whereis` answer and the arrow pointing at the NPC | `/whereis <an NPC nearby>` |
+| `05-tooltip.png` | A gear tooltip with the TrailScout score line | Hover an item in the bags |
+| `06-tools.png` | The Tools page with the abilities, or an addon load report, in the box | Window, Tools tab |
+| `07-reminder.png` | A reminder on screen (bags, durability or talent point) | Wait for one, or fill the bags |
+
 ## Moderation policies that shaped this page
 
 From CurseForge's moderation policies (read November 2026):
