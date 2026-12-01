@@ -143,12 +143,13 @@ English or the client language (`17`, `barrens`, `"Mil Agujas"`).
 
 | Script | Purpose |
 |---|---|
-| `tools/analyze.py [--char NAME] [zone …]` | Character summary, recent deaths with their attackers, mobs seen in the zone, how often each ability is used and which never are, the last addon load report (`/scout addons load`: which addons cost the most), where talent and perk points can go, professions, bank and mail, turn-ins, progress, unlocks, available quests |
+| `tools/analyze.py [--char NAME] [zone …]` | Character summary, recent deaths with their attackers, mobs seen in the zone, the abilities learned with their highest rank, how often each ability is used and which never are, the last addon load report (`/scout addons load`: which addons cost the most), where talent and perk points can go, professions, bank and mail, turn-ins, progress, unlocks, available quests |
 | `tools/guide.py [--char NAME] <questID …>` | Start, turn-in, text, objectives with levels, ELITE and spawn clusters; what the game showed for a mob the player already met (`seen in game`); what the client's own cache holds for the quest (objectives, reward choices) and where the database differs; for a bought item, who sells it in the player's zone and the turn-in zone |
 | `tools/route_check.py [--char NAME] ZONE:X,Y …` | Distance of each logged quest to a route, and XP at the current level |
 | `tools/quest_value.py [--char NAME]` | Every logged quest ranked by estimated XP per minute, with minutes, quest XP and kill XP; other zones are timed from arriving there |
 | `tools/map_route.py [--char NAME] [--addon \| --tomtom] [QUESTID \| turnin:QUESTID \| ZONE:X,Y=label …]` | Numbered route for the in-game map. No stops = the whole current zone with its quest chains: logged quests, what their turn-ins unlock and new quests to pick up, in dependency order (`--no-chains`, `--no-accept` to limit it). With stops: just those, turn-ins last. `--addon` writes it for `/scout route`; writes to `$WOW_AI_MAP_FILE` when set |
 | `tools/inventory.py [--all]` | Vendor / auction / use / keep / turn-in for every character's bags, bank and mail (Syndicator + Auctionator). Ask for an Auctionator full scan and a `/reload` when prices are stale. It keeps ammo for the equipped ranged weapon, materials of a profession someone has and recipes not learned yet; the personal keep list is `config.KEEP_ITEMS` |
+| `tools/rxp_weights.py [--char NAME]` | RestedXP's stat weights for Forever for the character's class and level bracket, read from the installed RXPGuides addon, as a `/scout weights` line per spec |
 | `tools/build_q.py` | Rebuild the `data/Q.pkl` cache from QuestieDB (the other tools do it when it is stale) |
 
 ## Class notes
@@ -158,8 +159,13 @@ Every class has built-in stat weights, one set per role (`CLASS_ROLES` in
 with `/scout weights <role>`. The ammo and pet alerts are hunter-only; the other
 classes except warriors get a warning when a supply they carry (soul shards, reagents) runs low.
 
-- The hunter set is RestedXP's. Every other set is TrailScout's own estimate from Classic's
-  rules, not checked against Forever: say so when you lean on it. When the player's role does
+- The built-in sets are a starting point: the hunter one follows an older RestedXP table for
+  levels 20-29, every other one is TrailScout's own estimate from Classic's rules, none
+  checked against Forever: say so when you lean on one. RestedXP publishes weights for
+  Forever per class, spec and ten-level bracket; `tools/analyze.py` (and
+  `tools/rxp_weights.py`) read them from the player's own RXPGuides folder and print the
+  `/scout weights` line for the character's bracket, saying whether the weights in use
+  differ. Give the player that line when they do, and again when a new bracket starts. When the player's role does
   not match (`weights.role` in the snapshot), tell them which role to pick. To improve a set,
   look up current stat priorities for their class and spec and give them one line to type,
   for example `/scout weights int=1 sp=0.8 sta=0.5 spi=0.4`. Say where the numbers came from.

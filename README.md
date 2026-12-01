@@ -60,7 +60,7 @@ for another, so get those two yourself.
 
 | Type this | What happens |
 |---|---|
-| Click the **TrailScout button** (on the minimap, or the floating one you can drag anywhere) | The TrailScout window: ready-made questions to copy into an AI chat, a search box for NPCs and objects, a switch for every feature and a Help page. It opens by itself the first time, so nothing has to be typed. |
+| Click the **TrailScout button** (on the minimap, or the floating one you can drag anywhere) | The TrailScout window: ready-made questions to copy into an AI chat, a search box for NPCs and objects, a switch for every feature, a Tools page (your abilities with their rank, which addon slows the game, group commands) and a Help page. It opens by itself the first time, so nothing has to be typed. |
 | `/scout help` | The list of commands in chat, in your game's language. |
 | `/scout` | A box with a summary of your character, already selected. Ctrl+C, then paste it into an AI chat with your question. |
 | `/scout is this ring good for me?` | Same, with your question included in the summary. |
@@ -83,6 +83,7 @@ for another, so get those two yourself.
 | `/scout <item link>` | NEED or GREED for that item. |
 | `/scout weights` | Show or set the stat weights behind the loot advice. |
 | `/scout alerts on` / `off` | Turn the reminders on or off. |
+| `/scout abilities` | Lists what you have learned: each ability with its highest rank, and your skills with their level. |
 | `/scout addons` | Lists addons you have that do the same job twice. |
 | `/scout addons load` | Measures for 30 seconds which addons use the most memory and CPU, for finding the addon that makes the game slow. A link in chat, or `/scout addons copy`, opens the report in a box to copy. |
 | `/reload` | Saves the full snapshot to disk (only needed for the offline tools below). |
@@ -258,6 +259,9 @@ mains, alts and bank alts works. Install TrailScout and log in once with each ch
   are kept instead of sold and reported with what is still missing. Items mailed to a bank alt show up under its mail until collected.
 - Stat weights for the bag-upgrade check are per class in `config.STAT_WEIGHTS` (hunter only
   for now); `config.KEEP_ITEMS` is the list of items to never sell.
+- With RestedXP (RXPGuides) installed, `analyze.py` also prints RestedXP's own weights for
+  Forever for your class and level bracket as a `/scout weights` line to type in game, and
+  says whether the weights in use differ. They are read from your install, not shipped here.
 
 ## Usage
 

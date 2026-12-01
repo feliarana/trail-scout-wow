@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import advice  # noqa: E402
+import rxp_weights  # noqa: E402
 import quest_value  # noqa: E402
 import stash  # noqa: E402
 import config  # noqa: E402
@@ -272,6 +273,10 @@ def gear(snap):
     food = [b for b in bags if b.get("subType") in ("Comida y bebida", "Food & Drink")]
     print("Food/drink: " + (", ".join(f"{f.get('name')} x{f.get('count')}" for f in food) or "none"))
 
+    # Published weights for this class and level, when the player has RestedXP installed.
+    for line in rxp_weights.lines_for(snap):
+        print(line)
+
     weights, addon_keys, source = gear_weights(snap, cls)
     if not weights:
         print(f"No stat weights for {cls or 'unknown class'}: bag-upgrade check skipped "
@@ -316,6 +321,14 @@ def ability_use(snap):
     lines = advice.ability_use_lines(snap)
     if lines:
         section("Ability use (counted by the addon)")
+        print("\n".join(lines))
+
+
+def abilities(snap):
+    """What the character has learned: each ability with its highest rank."""
+    lines = advice.ability_rank_lines(snap)
+    if lines:
+        section("Abilities learned (highest rank)")
         print("\n".join(lines))
 
 
@@ -487,6 +500,7 @@ def main():
     character(Q, snap, hist)
     gear(snap)
     build(snap, Q)
+    abilities(snap)
     ability_use(snap)
     addon_load(snap)
     mobs_seen(snap, hist)

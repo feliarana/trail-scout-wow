@@ -3,6 +3,24 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## TrailScout 1.12.1
+
+- Offline tools: with RestedXP (RXPGuides) installed, `tools/analyze.py` prints RestedXP's
+  stat weights for Forever for your class and level bracket as a `/scout weights` line, and
+  says whether the weights you use differ. `tools/rxp_weights.py` prints them alone.
+
+- `/scout abilities` lists what the character has learned: each ability once with its highest
+  rank, tab by tab, and the skills with their level. A `/scout` question that mentions
+  abilities, spells or ranks brings the same list into the summary, and `tools/analyze.py`
+  prints it.
+- The TrailScout window has a Tools page: buttons grouped under Your character, Addons and
+  Group (My abilities, Measure addon load, Last addon report, Check my addons, Share route,
+  Ready check, Scout macro). Every answer lands in a box in the window that can be selected
+  and copied (Select all, then Ctrl+C); the addon report appears there when it is ready.
+- The window is easier to find your way in: the tabs follow the order they are used (Start,
+  Route, Tools, Settings, Help), the tab of the page on show stays lit, and every tab and
+  button says what it does, with its command, when the mouse is over it.
+
 ## TrailScout 1.12.0
 
 - `/scout addons load` measures for 30 seconds what every loaded addon costs: memory, how much

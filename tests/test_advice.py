@@ -139,6 +139,17 @@ class RecipeCostTest(unittest.TestCase):
         self.assertEqual(advice.recipe_cost_lines(snap, self.PRICES), [])
 
 
+class AbilityRankTest(unittest.TestCase):
+    def test_each_ability_once_with_its_highest_rank(self):
+        snap = {"spellbook": [{"name": "Marksmanship", "spells": [
+            {"name": "Arcane Shot", "rank": "Rango 1", "id": 1}, {"name": "Arcane Shot", "rank": "Rango 5", "id": 2},
+            {"name": "Auto Shot", "rank": "", "id": 3}, {"name": "Aspect", "rank": ""},
+            {"name": "Hawk Eye", "rank": "Pasivo", "passive": True, "id": 4}]}]}
+        self.assertEqual(advice.ability_rank_lines(snap),
+                         ["Marksmanship: Arcane Shot 5, Auto Shot", "  passive: Hawk Eye"])
+        self.assertEqual(advice.ability_rank_lines({}), [])
+
+
 class AddonLoadTest(unittest.TestCase):
     REPORT = {"at": "2026-11-30 12:00", "seconds": 30, "by": "grow", "loaded": 2, "memory": 20480,
               "fps": 41, "home": 30, "world": 45,
