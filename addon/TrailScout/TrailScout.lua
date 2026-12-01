@@ -3247,14 +3247,16 @@ end
 
 -- Shortest Path Forever plans the real way to a place (roads, flights, zeppelins) and draws
 -- it on both maps, where TomTom's arrow points straight at the stop, through walls. When it
--- is installed the current stop is handed to it through its public API and TomTom keeps
--- only the pins. "/scout route path off" goes back to TomTom's arrow.
+-- is installed and the player asks for it ("/scout route path on", or the switch on the
+-- Route page) the current stop is handed to it through its public API and TomTom keeps only
+-- the pins. Off by default: the straight arrow with its distance is the simpler thing to read.
 remind.PATH_OWNER = "TrailScout"
 remind.PATH_TRIES = 30  -- seconds a refused stop is offered again (combat, addon still loading)
 
--- `always`: even when the player switched the hand-over off (to cancel a journey started before).
+-- `always`: even while the hand-over is switched off (to cancel a journey started before, and
+-- to know whether the addon is there at all).
 function remind.pathApi(always)
-  if not always and history().routePath == false then return nil end
+  if not always and history().routePath ~= true then return nil end
   local api = type(ShortestPathForever) == "table" and ShortestPathForever.API
   return type(api) == "table" and type(api.Navigate) == "function" and api or nil
 end
@@ -6111,7 +6113,7 @@ local function buildOptions()
     if planned then notes[#notes + 1] = "- " .. string.format(T("talent point goes into %s"), planned) end
     -- The switch only does something with Shortest Path Forever installed: say so when it is not.
     local installed = remind.pathApi(true) ~= nil
-    frame.routePath:SetChecked(installed and history().routePath ~= false)
+    frame.routePath:SetChecked(installed and history().routePath == true)
     if frame.routePath.SetEnabled then frame.routePath:SetEnabled(installed) end
     frame.routePath.label:SetText(installed and T("Follow the real path (Shortest Path Forever)")
       or "|cff808080" .. T("Follow the real path: needs the addon Shortest Path Forever") .. "|r")

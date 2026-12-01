@@ -75,7 +75,7 @@ for another, so get those two yourself.
 | `/scout config` | The settings and help window (same as the minimap button). |
 | `/scout help` | Every command, explained in chat. |
 | `/whereis <npc \| object \| party member>` | Finds it: distance, arrow and a link to see it on the world map. `/whereis` alone uses your target, `/whereis map` opens the map again. |
-| `/scout route` | Start (or resume) the loaded route. `/scout route next` moves on, `/scout route list` prints every stop, `/scout route map <n>` opens the world map on one, `/scout route clear` removes it. With Shortest Path Forever installed it shows the real way to each stop instead of TomTom's straight arrow; `/scout route path off` turns that off. |
+| `/scout route` | Start (or resume) the loaded route. `/scout route next` moves on, `/scout route list` prints every stop, `/scout route map <n>` opens the world map on one, `/scout route clear` removes it. With Shortest Path Forever installed, `/scout route path on` shows the real way to each stop instead of TomTom's straight arrow (off by default). |
 | `/scout share` | Send the loaded route to your group. Members with TrailScout take it with `/scout share accept`; the rest see the current stop in party chat. |
 | `/scout ready` | Before a dungeon: says in party chat what you are short of; members with TrailScout answer with theirs. |
 | `/scout macro` | Writes a macro named Scout that targets, marks and attacks the mobs of your quests, and keeps it current. Drag it from `/macro` to a bar. |
