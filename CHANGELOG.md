@@ -3,6 +3,21 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## Unreleased
+
+- Loot advice, the tooltip score and the quest reward tip no longer recommend gear you cannot
+  use. They ask the game: whatever its tooltip prints in red (an armor type you have not
+  trained, a weapon skill you lack, another class) is not an upgrade, whatever its stats. A
+  level 40 hunter was told to take mail shoulders as a quest reward before learning mail.
+  The Classic table (mail and plate from level 40) is only used when the client gives no
+  tooltip. Bag items carry the mark in the snapshot (`unusable`) and `tools/analyze.py`
+  leaves them out of the upgrades.
+- When the Scout macro lands on a mob another player already took (the grey health bar: no
+  loot and no quest credit), TrailScout says so, takes the skull off it, and rewrites the
+  macro so the next press moves on to the next enemy. Once your target is free the macro
+  goes back to normal. An addon cannot pick a target and a macro cannot ask whether a mob is
+  taken, so it costs one more press, and the next enemy may not be a quest mob.
+
 ## TrailScout 1.14.0
 
 - The Scout macro takes targets of your own. `/scout macro add <name>` adds a mob by name,

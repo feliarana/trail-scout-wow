@@ -292,6 +292,9 @@ def gear(snap):
             continue
         if not wearable(item.get("subType"), cls, level):
             continue
+        # The game itself marked it unusable (an armor type not trained yet, another class).
+        if item.get("unusable"):
+            continue
         new = points(item)
         cur = min(slots, key=lambda s: points(equipped.get(s) or {}))
         old = points(equipped.get(cur) or {})

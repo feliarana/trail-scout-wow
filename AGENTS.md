@@ -197,6 +197,10 @@ classes except warriors get a warning when a supply they carry (soul shards, rea
   not match (`weights.role` in the snapshot), tell them which role to pick. To improve a set,
   look up current stat priorities for their class and spec and give them one line to type,
   for example `/scout weights int=1 sp=0.8 sta=0.5 spi=0.4`. Say where the numbers came from.
+- Whether a character can use an item comes from the game, not from a table: the addon reads
+  what the item's tooltip prints in red and marks such bag items `unusable` in the snapshot.
+  Do not tell a player to equip or keep gear by its armor type and level alone (mail at 40
+  has to be trained first, and Forever may not follow Classic there).
 - Offline, `analyze.py` checks bag upgrades with `config.STAT_WEIGHTS` when the class is
   there, otherwise with the weights the addon saved in the snapshot. Its output names which.
 
