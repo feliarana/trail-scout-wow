@@ -233,6 +233,90 @@ const GEAR = `
   STUB.bags[0] = { size = 16, [1] = { BETTER, 1 } }
 `;
 
+// The item tooltip as the client hands it over: line 1 the name, line 2 the slot and the armor
+// type. An item's `red` is what the game prints in red (cannot be used), `needs` a level line.
+const TOOLTIPS = `
+  ITEM_MIN_LEVEL = "Requires Level %d"
+  local WHITE, RED = { r = 1, g = 1, b = 1 }, { r = 1, g = 0.13, b = 0.13 }
+  C_TooltipInfo = { GetHyperlink = function(link)
+    local def = STUB.items[link]
+    if not def or def.notLoaded then return nil end
+    local lines = { { leftText = def.name, leftColor = WHITE },
+                    { leftText = "Chest", leftColor = WHITE, rightText = def.red or "Armor", rightColor = def.red and RED or WHITE } }
+    if def.needs then lines[#lines + 1] = { leftText = "Requires Level " .. def.needs, leftColor = RED } end
+    return { lines = lines }
+  end }
+`;
+
+test("loot advice asks the game whether an item can be used, before any class table", () => {
+  // A level 40 hunter who has not trained mail: the client prints "Mail" in red.
+  withAddon(GEAR + TOOLTIPS + `
+    STUB.player.level = 40
+    STUB.items[MAIL].red = "Mail"
+    STUB.bags[0] = { size = 16, [1] = { MAIL, 1 }, [2] = { BETTER, 1 } }
+  `, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash(MAIL)
+    assert(STUB.said("GREED") and STUB.said("the game shows it as not usable by you: Mail"), table.concat(STUB.chat, " | "))
+    assert(not STUB.said("upgrade"), "an item the character cannot wear is not an upgrade")
+
+    -- As a quest reward it is not the one to take, though its numbers are higher.
+    STUB.clearChat()
+    STUB.questChoices = { MAIL, BETTER }
+    STUB.fire("QUEST_COMPLETE")
+    assert(STUB.said("Fine Vest") and not STUB.said("take [Chain Vest]") and not STUB.said("Chain Vest] (upgrade"),
+      "reward advice: " .. table.concat(STUB.chat, " | "))
+
+    -- The snapshot carries the mark, so the offline tools leave it out too.
+    slash("")
+    local marked
+    for _, item in ipairs(TrailScoutDB.bags) do
+      if item.name == "Chain Vest" then marked = item.unusable end
+      if item.name == "Fine Vest" then assert(item.unusable == nil, "a usable item was marked") end
+    end
+    assert(marked == "Mail", "bag item not marked: " .. tostring(marked))
+
+    -- Trained at last: the game stops printing it in red, and the advice follows.
+    STUB.items[MAIL].red = nil
+    STUB.fire("SPELLS_CHANGED")
+    STUB.clearChat()
+    slash(MAIL)
+    assert(STUB.said("NEED") and STUB.said("upgrade"), "after training: " .. table.concat(STUB.chat, " | "))
+  `);
+  // The game allows what the Classic table forbids (a rule Forever changed): the game wins.
+  withAddon(GEAR + TOOLTIPS + `STUB.player.class = "MAGE"`, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash(BETTER)   -- leather, on a mage
+    assert(not STUB.said("too heavy"), "the table overruled the game: " .. table.concat(STUB.chat, " | "))
+  `);
+  // A red level line is not "unusable": it keeps its own message.
+  withAddon(GEAR + TOOLTIPS + `STUB.items[BETTER].needs = 45`, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash(BETTER)
+    assert(not STUB.said("not usable by you"), "a level requirement was taken for an unusable item")
+  `);
+  // No tooltip yet (item not loaded): the class tables decide, as before.
+  withAddon(GEAR + TOOLTIPS + `STUB.items[MAIL].notLoaded = true`, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash(MAIL)
+    assert(STUB.said("from level 40"), "fallback to the table: " .. table.concat(STUB.chat, " | "))
+  `);
+  withAddon(GEAR + TOOLTIPS + `
+    STUB.locale = "esMX"
+    STUB.player.level = 40
+    STUB.items[MAIL].red = "Malla"
+  `, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash(MAIL)
+    assert(STUB.said("el juego lo muestra como no utilizable por ti: Malla"), table.concat(STUB.chat, " | "))
+  `);
+});
+
 test("hunter loot advice: upgrade, and armor rules by class and level", () => {
   withAddon(GEAR, LOGIN + `
     slash(BETTER)
@@ -1664,6 +1748,81 @@ test("/scout macro: a quest mob can be left out, by command or by unticking it i
     assert(STUB.said("Macro Scout: solo tus objetivos, sin enemigos de misión."), "Spanish only-mine")
     slash("macro objetivos")
     assert(TrailScoutMacroFrame.onlyMine.label.text == "Solo mis objetivos: dejar fuera a todos los enemigos de misión")
+  `);
+});
+
+test("/scout macro: on a mob another player already took, it says so and the next press moves on", () => {
+  withAddon(ONE_ITEM + MACRO_QUESTS + `
+    -- What the client says about the target: taken by someone else, and its raid mark.
+    function UnitIsTapDenied(unit) return unit == "target" and STUB.target ~= nil and STUB.target.taken == true end
+    function GetRaidTargetIndex(unit) return unit == "target" and STUB.target and STUB.target.mark or nil end
+    function SetRaidTarget(unit, index) if unit == "target" and STUB.target then STUB.target.mark = index end end
+  `, LOGIN + `
+    login()
+    slash("macro")
+    local normal = STUB.macros[1].body
+    assert(normal:find("/tar Boulderfist Enforcer", 1, true) and not normal:find("/targetenemy", 1, true), normal)
+
+    -- A free mob of the macro: nothing changes.
+    STUB.target = { name = "Boulderfist Enforcer", hostile = true }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(STUB.macros[1].body == normal, "the macro changed on a free mob")
+
+    -- The macro landed on one that is taken, and marked it with the skull.
+    STUB.clearChat()
+    STUB.target = { name = "Boulderfist Enforcer", hostile = true, taken = true, mark = 8, id = 11 }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(STUB.said("Boulderfist Enforcer is already taken by another player: press the Scout macro again for the next enemy."), table.concat(STUB.chat, " / "))
+    assert(STUB.target.mark == 0, "the skull stays on a mob that pays nothing")
+    local skip = STUB.macros[1].body
+    assert(skip:find("^/targetenemy" .. string.char(10) .. "/cleartarget %[dead%]"), "the next press must move on: " .. skip)
+    assert(not skip:find("/tar ", 1, true), "it must not go back to the same name")
+    assert(skip:find("/tm [exists,nodead] !8", 1, true) and skip:find("/startattack", 1, true), "the rest of the macro stays")
+    -- Said once for that mob, not on every check.
+    STUB.clearChat()
+    STUB.advance(2)
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(not STUB.said("already taken"), "repeated for the same mob")
+
+    -- The next one is free: the macro goes back to normal.
+    STUB.target = { name = "Boulderfist Ogre", hostile = true }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(STUB.macros[1].body == normal, "not restored: " .. STUB.macros[1].body)
+
+    -- Taken again, and the player starts a fight before it can be restored: it waits.
+    STUB.target = { name = "Boulderfist Ogre", hostile = true, taken = true, id = 10 }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(STUB.macros[1].body == skip, "skip mode expected")
+    STUB.inCombat = true
+    STUB.target = { name = "Highland Strider", hostile = true }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(STUB.macros[1].body == skip, "a macro cannot be rewritten in a fight")
+    STUB.inCombat = false
+    STUB.advance(25)
+    assert(STUB.macros[1].body == normal, "restored after the fight: " .. STUB.macros[1].body)
+
+    -- A taken mob that is not one of the macro's is none of its business.
+    STUB.clearChat()
+    STUB.target = { name = "Some Other Mob", hostile = true, taken = true }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(not STUB.said("already taken") and STUB.macros[1].body == normal, "it reacted to a mob that is not in the macro")
+
+    -- With the macro switched off, it is left alone.
+    slash("macro off")
+    STUB.target = { name = "Boulderfist Enforcer", hostile = true, taken = true }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(STUB.macros[1].body == normal, "changed with updates off")
+  `);
+  withAddon(ONE_ITEM + MACRO_QUESTS + `
+    STUB.locale = "esMX"
+    function UnitIsTapDenied(unit) return unit == "target" and STUB.target ~= nil and STUB.target.taken == true end
+  `, LOGIN + `
+    login()
+    slash("macro")
+    STUB.clearChat()
+    STUB.target = { name = "Boulderfist Enforcer", hostile = true, taken = true }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(STUB.said("Boulderfist Enforcer ya es de otro jugador: presiona la macro Scout otra vez para pasar al siguiente enemigo."), table.concat(STUB.chat, " / "))
   `);
 });
 

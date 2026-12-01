@@ -18,6 +18,11 @@ function session.kb()
   local ok, value = pcall(collectgarbage, "count")
   return ok and tonumber(value) or 0
 end
+-- tonumber() of the first result of a call, nil when it returned nothing at all: plain
+-- tonumber(f()) raises an error when f returns no value.
+function session.num(...)
+  return tonumber((...))
+end
 -- Books the memory allocated since `before` (a session.kb() reading) under a label: an event
 -- name or one of the timers. The snapshot carries the totals as `selfCost`, so what the
 -- addon spends while the player just plays can be read instead of guessed.
@@ -84,6 +89,7 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["NEED"] = "NECESIDAD"
   L["GREED"] = "CODICIA"
   L["not equippable"] = "no es equipable"
+  L["the game shows it as not usable by you: %s"] = "el juego lo muestra como no utilizable por ti: %s"
   L["a weapon your class cannot use"] = "arma que tu clase no puede usar"
   L["armor too heavy for your class"] = "armadura demasiado pesada para tu clase"
   L["your class cannot use shields"] = "tu clase no puede usar escudos"
@@ -427,6 +433,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "La macro Scout ya no se actualiza. /scout macro la vuelve a activar."
   L["/scout macro [attack|noattack|off]: writes a macro named Scout that targets the mobs of your quests. /scout macro add <name> (or your target), remove <name>, clear: your own targets. skip <name>, unskip <name>: leave a quest mob out. only [off]: only your own targets. targets: a window for all of it."] =
     "/scout macro [attack|noattack|off]: escribe una macro llamada Scout que selecciona a los enemigos de tus misiones. /scout macro add <nombre> (o tu objetivo), remove <nombre>, clear: tus propios objetivos. skip <nombre>, unskip <nombre>: dejar fuera a un enemigo de misión. only [off]: solo tus objetivos. targets: una ventana para todo eso."
+  L["%s is already taken by another player: press the Scout macro again for the next enemy."] =
+    "%s ya es de otro jugador: presiona la macro Scout otra vez para pasar al siguiente enemigo."
   L["Scout macro targets"] = "Objetivos de la macro Scout"
   L["1. Your own targets"] = "1. Tus propios objetivos"
   L["Type names separated by commas, or target a mob now: its name is added by itself."] = "Escribe nombres separados por comas, o selecciona un enemigo ahora: su nombre se agrega solo."
@@ -609,6 +617,9 @@ local function describeItem(link)
     d.stats = {}
     for k, v in pairs(stats) do d.stats[STAT_KEYS[k] or k] = v end
   end
+  -- What the game marks in red on its tooltip (an armor type not trained, another class).
+  local red = session.cannotUse and session.cannotUse(link)
+  if red then d.unusable = red end
   return d
 end
 
@@ -724,6 +735,66 @@ local SLOTS_BY_EQUIPLOC = {
   INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 },
 }
 
+-- What the game itself says about an item. Its tooltip prints in red whatever stops this
+-- character from using it: an armor type not trained yet, a weapon skill it lacks, another
+-- class. The tables above are Classic's rules and a guess for Forever (mail at level 40 has
+-- to be learned first, and may not come at 40 at all), so the tooltip is asked first.
+-- Returns the red text, false when nothing is red, and nil when the client gave no tooltip
+-- (then the tables decide). A level requirement is left out: it has its own message.
+function session.cannotUse(link)
+  if type(link) ~= "string" then return nil end
+  if not session.useCache or session.useCount > 300 then session.useCache, session.useCount = {}, 0 end
+  local cached = session.useCache[link]
+  if cached ~= nil then return cached end
+
+  if session.levelLine == nil then
+    local text = type(ITEM_MIN_LEVEL) == "string" and ITEM_MIN_LEVEL or nil
+    session.levelLine = text and ("^" .. text:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%d", "%%d+") .. "$") or false  -- "Requires Level %d" -> "^Requires Level %d+$"
+  end
+  local lines, found = 0, false
+  local function look(text, r, g, b)
+    if found or type(text) ~= "string" or text == "" or type(r) ~= "number" then return end
+    if r > 0.9 and (g or 1) < 0.25 and (b or 1) < 0.25 then
+      if not (session.levelLine and text:find(session.levelLine)) then found = text end
+    end
+  end
+
+  -- Newer clients hand the tooltip over as data; older ones need a hidden tooltip to read.
+  local data = C_TooltipInfo and try(C_TooltipInfo.GetHyperlink, link)
+  if type(data) == "table" and type(data.lines) == "table" then
+    for i, line in ipairs(data.lines) do
+      lines = i
+      if i > 1 and type(line) == "table" then
+        local c = line.leftColor
+        if type(c) == "table" then look(line.leftText, c.r, c.g, c.b) end
+        c = line.rightColor
+        if type(c) == "table" then look(line.rightText, c.r, c.g, c.b) end
+      end
+    end
+  else
+    if session.scanTip == nil then
+      session.scanTip = try(CreateFrame, "GameTooltip", "TrailScoutScanTooltip", nil, "GameTooltipTemplate") or false
+    end
+    local tip = session.scanTip
+    if tip and tip.SetHyperlink and tip.NumLines then
+      pcall(tip.SetOwner, tip, UIParent, "ANCHOR_NONE")
+      pcall(tip.ClearLines, tip)
+      pcall(tip.SetHyperlink, tip, link)
+      lines = session.num(try(tip.NumLines, tip)) or 0
+      for i = 2, math.min(lines, 14) do
+        for _, side in ipairs({ "Left", "Right" }) do
+          local fs = _G["TrailScoutScanTooltipText" .. side .. i]
+          if fs and fs.GetText and fs.GetTextColor then look(try(fs.GetText, fs), try(fs.GetTextColor, fs)) end
+        end
+      end
+    end
+  end
+  if lines < 2 then return nil end  -- not loaded yet, or no tooltip on this client: no verdict
+  session.useCache[link] = found
+  session.useCount = session.useCount + 1
+  return found
+end
+
 local function scoreItem(link)
   if not link then return 0 end
   local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -758,11 +829,14 @@ local function evaluateItem(link)
     return { skip = T("not equippable") }
   end
   local class = playerClass()
+  -- The game's own word first; the class tables only when it gives none.
+  local red = session.cannotUse(link)
+  if red then return { unusable = string.format(T("the game shows it as not usable by you: %s"), red) } end
   local weapons = CLASS_WEAPONS[class]
-  if classID == 2 and weapons and not weapons[subClassID] then
+  if red == nil and classID == 2 and weapons and not weapons[subClassID] then
     return { unusable = T("a weapon your class cannot use") }
   end
-  if classID == 4 then
+  if red == nil and classID == 4 then
     local limit = ARMOR_LIMIT[class]
     if subClassID == 6 and not SHIELD_CLASSES[class] then
       return { unusable = T("your class cannot use shields") }
@@ -2522,6 +2596,10 @@ pcall(frame.RegisterEvent, frame, "ADDON_ACTION_BLOCKED")
 pcall(frame.RegisterEvent, frame, "ADDON_ACTION_FORBIDDEN")
 for event in pairs(HEAVY_EVENTS) do pcall(frame.RegisterEvent, frame, event) end
 function session.onEvent(_, event, arg1, arg2, arg3, arg4)
+  -- A level or a trained skill changes what can be worn: ask the game again.
+  if event == "PLAYER_LEVEL_UP" or event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
+    session.useCache = nil
+  end
   if HEAVY_EVENTS[event] then
     -- Only mark the section stale; the next snapshot rebuilds it. Trait systems (legacy
     -- perks) change together with talents.
@@ -3501,6 +3579,15 @@ local function macroWrite(create)
   if index == 0 and not create then return nil, "missing" end
   if InCombatLockdown and InCombatLockdown() then return nil, "combat" end
   local body, used = macroBody(macroTargets())
+  -- What the macro can land on, to tell a target of the macro from any other.
+  session.macroNames = {}
+  for _, name in ipairs(used) do session.macroNames[fold(name)] = true end
+  -- The current target belongs to another player: "/tar Name" would pick that same mob
+  -- again, being the nearest, so for one press the macro moves on to the next enemy.
+  if session.macroSkip then
+    local tail = body:find("/cleartarget [dead]", 1, true)
+    if tail then body = "/targetenemy\n" .. body:sub(tail) end
+  end
   if index == 0 then
     -- Per-character macro; the question mark icon shows the icon of what the macro does.
     index = try(CreateMacro, MACRO_NAME, "INV_MISC_QUESTIONMARK", body, true) or 0
@@ -3764,10 +3851,50 @@ end
 
 -- While the dialog is open, a new target goes into its box.
 function macro.onTarget()
+  pcall(macro.checkTaken)
+  -- The server can report the tap a moment after the target changes.
+  if C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(macro.checkTaken) end) end
   local f = macro.frame
   if not (f and f:IsShown()) then return end
   local name = macro.targetName()
   if name then f.box:SetText(macro.appendName(f.box:GetText(), name)) end
+end
+
+-- True when the target is alive and tapped by someone outside the player's group: no loot
+-- and no quest credit from it.
+function macro.targetTaken()
+  if not UnitExists("target") or isTrue(try(UnitIsDead, "target")) then return false end
+  if type(UnitIsTapDenied) == "function" then return isTrue(try(UnitIsTapDenied, "target")) end
+  -- Older clients: tapped, and not by the player (or their group).
+  return isTrue(try(UnitIsTapped, "target")) and not isTrue(try(UnitIsTappedByPlayer, "target"))
+end
+
+-- An addon cannot pick a target, and a macro cannot ask whether a mob is taken. What can be
+-- done when the macro lands on a taken mob: say so, take the skull off it, and rewrite the
+-- macro so the next press moves on to the next enemy. Once the target is free (or gone) the
+-- macro goes back to normal; in a fight that waits for its end, as every rewrite does.
+function macro.checkTaken()
+  if TrailScoutHistory and TrailScoutHistory.settings and TrailScoutHistory.settings.macroAuto == false then return end
+  local name = plain(UnitName("target"))
+  local ours = type(name) == "string" and session.macroNames and session.macroNames[fold(name)]
+  local taken = (ours or session.macroSkip) and macro.targetTaken()
+  if taken then
+    local guid = plain(try(UnitGUID, "target")) or name
+    if session.macroTakenSeen ~= guid then
+      session.macroTakenSeen = guid
+      say(string.format(T("%s is already taken by another player: press the Scout macro again for the next enemy."), tostring(name)))
+      -- The skull the macro just put on it would send the group after a mob that pays nothing.
+      if try(GetRaidTargetIndex, "target") == 8 then try(SetRaidTarget, "target", 0) end
+    end
+    if not session.macroSkip then
+      session.macroSkip = true
+      macroWrite(false)
+    end
+  elseif session.macroSkip then
+    session.macroSkip, session.macroTakenSeen = nil, nil
+    local _, why = macroWrite(false)
+    if why == "combat" then session.macroDirty = true end  -- written after the fight
+  end
 end
 
 function macro.command(arg)
@@ -4922,11 +5049,11 @@ function addonLoad.sample()
   local out = { at = GetTime(), profiling = profiling, addons = {} }
   for _, a in ipairs(addonList()) do
     if a.loaded then
-      local row = { mem = tonumber(try(GetAddOnMemoryUsage, a.name)) or 0 }
-      if profiling then row.cpu = tonumber(try(GetAddOnCPUUsage, a.name)) end
+      local row = { mem = session.num(try(GetAddOnMemoryUsage, a.name)) or 0 }
+      if profiling then row.cpu = session.num(try(GetAddOnCPUUsage, a.name)) end
       if metric and kinds then
-        row.frame = tonumber(try(metric, a.name, kinds.RecentAverageTime))
-        row.peak = tonumber(try(metric, a.name, kinds.PeakTime))
+        row.frame = session.num(try(metric, a.name, kinds.RecentAverageTime))
+        row.peak = session.num(try(metric, a.name, kinds.PeakTime))
       end
       out.addons[a.name] = row
     end
@@ -4952,7 +5079,7 @@ function addonLoad.tick()
   if not watch then return end
   try(UpdateAddOnMemoryUsage)
   for name, last in pairs(watch.mem) do
-    local now = tonumber(try(GetAddOnMemoryUsage, name)) or last
+    local now = session.num(try(GetAddOnMemoryUsage, name)) or last
     if now > last then watch.alloc[name] = watch.alloc[name] + (now - last) end
     watch.mem[name] = now
   end
@@ -4992,7 +5119,7 @@ function addonLoad.finish(first)
   local _, _, home, world = try(GetNetStats)
   local report = { at = date("%Y-%m-%d %H:%M"), seconds = math.floor(seconds + 0.5), by = by,
                    loaded = loaded, memory = math.floor(total + 0.5),
-                   fps = math.floor((tonumber(try(GetFramerate)) or 0) + 0.5),
+                   fps = math.floor((session.num(try(GetFramerate)) or 0) + 0.5),
                    home = tonumber(home), world = tonumber(world),
                    inCombat = try(InCombatLockdown) and true or false, addons = rows }
   history().addonLoad = report

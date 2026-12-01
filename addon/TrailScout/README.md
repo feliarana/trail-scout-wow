@@ -82,6 +82,7 @@ required dependency would stop TrailScout from loading at all without them.
 | `/scout macro noattack` / `attack` / `off` | Only target and mark, attack again, or stop updating the macro. |
 | `/scout macro add <name>` / `remove <name>` / `clear` | Your own targets for the Scout macro: add a mob by name (your current target when no name is given), take one out, or empty the list. Up to 8, written before the quest mobs so they win. |
 | `/scout macro skip <name>` / `unskip <name>` / `only` / `only off` | Leave a quest mob out of the macro without dropping its quest, bring it back, or keep only your own targets. |
+| (automatic) | When the macro's target is already taken by a player outside your group, chat says so, the skull comes off, and the next press of the macro goes to the next enemy (`/targetenemy`) and not back to the same name. The macro returns to normal once your target is free; in a fight that waits for its end. |
 | `/scout macro targets` | A window for all of it: your own targets (type them, or target a mob while it is open), a tick for each quest mob near you, and **Only my own targets**. Also the **Macro targets** button on the Tools page. |
 | `/scout help` (or `?`, `ayuda`) | What the addon does and every command. |
 | Tools page of the window (`/scout config`, Tools) | Buttons grouped under Your character, Addons and Group: My abilities, Measure addon load, Last addon report, Check my addons, Share route, Ready check, Scout macro. What each one answers is shown in a box that can be selected and copied (Select all, then Ctrl+C), and printed in chat as always. Hovering a tab or a button says what it does. |
@@ -216,6 +217,7 @@ is stored under `errors`.
 | `lastRolls` | Last 10 loot roll verdicts |
 | `addons` | Loaded addon names, installed count and overlapping groups |
 | `luaErrors` | Lua errors this session: `since`, `total`, and per addon `n` errors, `kinds` different messages, the `first` message and the time of the `last` one |
+| `bags[].unusable` | On a bag item, the text the game prints in red on its tooltip when this character cannot use it (an armor type not trained, another class); absent when it can |
 | `selfCost` | Memory TrailScout allocated this session, booked by event name and timer: `seconds`, `kbPerSecond` and the 12 heaviest (`key`, `kb`, `n` calls) |
 | `buildCost` | What building this snapshot cost: `kb` allocated and `ms` spent, the 8 heaviest sections (`top`) and the KB of the last Scout macro refresh (`macro`) |
 | `addonLoad` | The last `/scout addons load` report: when, frame rate, latency, total addon memory and the 40 costliest addons (`mem` in KB, `grow` in KB allocated per second, `cpu` in ms per second, `frame` and `peak` in ms) |

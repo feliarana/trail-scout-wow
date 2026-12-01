@@ -13,6 +13,22 @@ import config  # noqa: E402
 
 
 class GearWeightsTest(unittest.TestCase):
+    def test_an_item_the_game_marked_unusable_is_never_an_upgrade(self):
+        import io
+        from contextlib import redirect_stdout
+        worn = {"name": "Old Shoulders", "slot": "INVTYPE_SHOULDER", "subType": "Leather", "stats": {"agi": 2}}
+        mail = {"name": "Chain Shoulders", "slot": "INVTYPE_SHOULDER", "subType": "Mail", "stats": {"agi": 30},
+                "unusable": "Mail"}
+        fine = {"name": "Fine Shoulders", "slot": "INVTYPE_SHOULDER", "subType": "Leather", "stats": {"agi": 9}}
+        snap = {"class": "HUNTER", "level": 40, "equipment": {"3": worn}, "bags": [mail, fine],
+                "weights": {"source": "yours", "values": {"agi": 1}}}
+        out = io.StringIO()
+        with mock.patch.object(config, "STAT_WEIGHTS", {}), redirect_stdout(out):
+            analyze.gear(snap)
+        text = out.getvalue()
+        self.assertIn("Fine Shoulders", text)
+        self.assertNotIn("Chain Shoulders", text)
+
     def test_config_weights_win_over_the_snapshot(self):
         snap = {"weights": {"source": "class default", "role": "ranged", "values": {"agi": 1}}}
         with mock.patch.object(config, "STAT_WEIGHTS", {"HUNTER": {"agi": 2.33}}):
