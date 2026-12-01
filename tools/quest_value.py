@@ -191,6 +191,11 @@ def estimate(Q, quest, log_quest, level, start, sizes, ui_map_of):
             here = place
 
             sources = [s for s in target["sources"] if s["kind"] == "npc"]
+            if any(s.get("gives") for s in sources):
+                # Handed out by a quest NPC: nothing is killed, and what it costs is unknown.
+                notes.append("handed out by an NPC, time unknown")
+                seconds += remaining * (LOOT_SEC + BETWEEN_KILLS_SEC)
+                continue
             if target["kind"] == "object" or not sources:
                 seconds += remaining * (LOOT_SEC + BETWEEN_KILLS_SEC)
                 continue

@@ -92,6 +92,28 @@ class EstimateTest(unittest.TestCase):
         # With no levels known, the best drop rate decides, as before.
         self.assertEqual(qv._best_source([{"kind": "npc", "drop": 10.0}, {"kind": "npc", "drop": 12.0}], 30)["drop"], 12.0)
 
+    def test_an_item_a_quest_npc_hands_out_is_not_a_kill(self):
+        import common
+        db = {"quests": {20: {"name": "Fish", "name_es": None, "objectives": {3: [[901]]}, "end_npcs": [1], "start_npcs": [1],
+                              "end_objects": [], "level": 30, "xp": 2000, "xp_classic": None},
+                         21: {"name": "Shellfish for a fish", "name_es": None, "objectives": {3: [[902]]},
+                              "start_npcs": [7], "end_npcs": [7]}},
+              "npcs": {**Q["npcs"], 7: {"name": "Fisher", "name_es": None, "min_level": 37, "max_level": 37, "rank": 0,
+                                        "spawns": {267: [[40, 40]]}}},
+              "objects": {}, "items": {901: {"name": "Fish", "name_es": None, "npcs": [7], "objects": []},
+                                       902: {"name": "Shellfish", "name_es": None, "npcs": [], "objects": []}},
+              "drops": {}, "zones": Q["zones"], "zones_es": {}, "uimap": Q["uimap"]}
+        target = common.objective_targets(db, dict(db["quests"][20], id=20))[0]
+        # The fisher starts another quest and has no drop rate for the fish: he hands it out.
+        self.assertEqual(target["sources"][0]["gives"], [21])
+        self.assertIn("hands it out, not a drop", common.fmt_source(target["sources"][0]))
+        e = qv.estimate(db, dict(db["quests"][20], id=20), log(20, "0/2 Fish", 0, 2), 30, START, SIZES, UI_MAP)
+        self.assertEqual((e["kills"], e["kill_xp"]), (0, 0))
+        self.assertIn("handed out by an NPC, time unknown", e["notes"])
+        # A mob with an unknown drop rate and no quests of its own is still a mob to kill.
+        bear = common.objective_targets(Q, Q["quests"][11])[0]["sources"][0]
+        self.assertNotIn("gives", bear)
+
     def test_the_clients_quest_xp_wins_over_the_database(self):
         e = qv.estimate(Q, Q["quests"][10], log(10, "0/10 Farmer", 0, 10, xp=1234), 30, START, SIZES, UI_MAP)
         self.assertEqual(e["quest_xp"], 1234)

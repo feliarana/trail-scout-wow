@@ -108,6 +108,34 @@ as this routine:
 Answer in the player's language. Name quests, NPCs and zones as their game client shows them,
 with the English name beside it.
 
+## Saying how something is done
+
+Most wrong advice here has come from filling a gap, not from bad data: a mechanic stated from
+memory of Classic, or a guess presented as what the tools said. Before telling the player
+*how* to do something (get an item, use an ability, tame a pet, run an escort, raise a
+reputation), do one of these, in this order:
+
+1. **Read what the tools already print.** `tools/guide.py <questID>` shows the quest text,
+   what the client's own cache asks for, and for an item a quest NPC hands out, that NPC's
+   other quests (`hands it out, not a drop`). A source with no drop rate is not a mob to
+   kill.
+2. **Check a number before repeating it.** Gear advice comes from the stats in the snapshot,
+   not from the item's type or the tool's category. Compare with what is worn.
+3. **Look it up in a source for Forever**, and name it. What each is good for:
+   - Wowhead's Forever database: how a quest or an item works, from the comments.
+   - Petopia's Forever pages (`wow-petopia.com/forever/`): which beast teaches which pet
+     ability and rank, and how pets are trained.
+   - forever-xp.com: leveling routes, talent builds, Blizzard's change notes.
+   - opendata (`github.com/wowlayerup-forever/opendata`): exact, datamined items, spells and
+     recipes. Its quest and NPC tables are small, and it has no dialogue or drop data yet.
+   - QuestieDB, through the tools: where things are and how quests chain. It has no
+     dialogue and no mechanics.
+4. **If none of them says, say so.** "The data does not say how he gives it: talk to him and
+   tell me what he asks for" is a correct answer. A confident guess is not.
+
+A screenshot or a line of chat from the player beats every source: ask for it when a step
+depends on something only the game shows.
+
 ## Talents, legacy points and professions
 
 `tools/analyze.py` prints two sections for this, *Talents and perk trees* and *Professions*.
