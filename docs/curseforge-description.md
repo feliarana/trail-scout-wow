@@ -17,8 +17,9 @@
 - **Find anything** — `/whereis <name>` points an arrow at an NPC, an object or a party member, and opens the map on it.
 - **Loot advice** — NEED or GREED on every roll, and a score on gear tooltips against what you wear. Stat weights for every class and role.
 - **Reminders** — full bags, broken gear, unspent talent points, low ammo or reagents, an unhappy pet. Each one has its own switch.
-- **Group tools** — `/scout share` sends your route to the party, `/scout ready` says what you are short of before a dungeon, `/scout macro` targets and marks the mobs of your quests.
-- **Which addon is slowing the game?** — `/scout addons load` measures every addon for 30 seconds and ranks them by what they cost.
+- **Group tools** — `/scout share` sends your route to the party, and `/scout ready` says what you are short of before a dungeon.
+- **A targeting macro that writes itself** — `/scout macro` targets, marks and attacks the mobs of your quests. Add mobs of your own by targeting them, and untick the quest mobs you do not want, all in one small window.
+- **Which addon is slowing the game?** — `/scout addons load` measures every addon for 30 seconds and ranks them by what they cost, and `/scout addons errors` lists the Lua errors each one raised.
 - **Your abilities** — `/scout abilities` lists what you have learned, with the highest rank of each.
 
 Everything is also a button in the window: nothing has to be typed.
@@ -51,8 +52,9 @@ Everything is also a button in the window: nothing has to be typed.
 - **Encuentra lo que sea** — `/whereis <nombre>` apunta una flecha a un NPC, un objeto o un miembro del grupo, y abre el mapa ahí.
 - **Consejo de botín** — NECESIDAD o CODICIA en cada tirada, y un puntaje en los tooltips de equipo contra lo que llevas puesto. Pesos de estadísticas para cada clase y rol.
 - **Avisos** — bolsas llenas, equipo roto, talentos sin gastar, poca munición o componentes, mascota descontenta. Cada uno se apaga por separado.
-- **Herramientas de grupo** — `/scout share` le envía tu ruta al grupo, `/scout ready` dice qué te falta antes de una mazmorra, `/scout macro` selecciona y marca a los enemigos de tus misiones.
-- **¿Qué addon pone lento el juego?** — `/scout addons load` mide cada addon durante 30 segundos y los ordena por lo que cuestan.
+- **Herramientas de grupo** — `/scout share` le envía tu ruta al grupo, y `/scout ready` dice qué te falta antes de una mazmorra.
+- **Una macro de selección que se escribe sola** — `/scout macro` selecciona, marca y ataca a los enemigos de tus misiones. Agrega enemigos tuyos seleccionándolos, y desmarca los de misión que no quieres, todo en una ventana pequeña.
+- **¿Qué addon pone lento el juego?** — `/scout addons load` mide cada addon durante 30 segundos y los ordena por lo que cuestan, y `/scout addons errors` lista los errores de Lua que tuvo cada uno.
 - **Tus habilidades** — `/scout abilities` lista lo que tienes aprendido, con el rango más alto de cada una.
 
 Todo está también como botón en la ventana: no hace falta escribir nada.

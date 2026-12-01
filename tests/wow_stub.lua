@@ -90,7 +90,8 @@ function Methods.GetText(self) return self.text end
 -- Play a click on a button or check box (check boxes flip first, as the game does).
 function STUB.click(widget, mouseButton)
   if widget.checked ~= nil then widget.checked = not widget.checked end
-  widget.scripts.OnClick(widget, mouseButton or "LeftButton")
+  -- A check box may have no script (ticking it is all it does); a button must have one.
+  if widget.scripts.OnClick or widget.checked == nil then widget.scripts.OnClick(widget, mouseButton or "LeftButton") end
 end
 function Methods.AddMessage(_, text) STUB.chat[#STUB.chat + 1] = text end
 

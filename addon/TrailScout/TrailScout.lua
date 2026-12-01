@@ -425,8 +425,27 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   -- Quest target macro
   L["The Scout macro is no longer updated. /scout macro turns it back on."] =
     "La macro Scout ya no se actualiza. /scout macro la vuelve a activar."
-  L["/scout macro [attack|noattack|off]: writes a macro named Scout that targets the mobs of your quests."] =
-    "/scout macro [attack|noattack|off]: escribe una macro llamada Scout que selecciona a los enemigos de tus misiones."
+  L["/scout macro [attack|noattack|off]: writes a macro named Scout that targets the mobs of your quests. /scout macro add <name> (or your target), remove <name>, clear: your own targets. skip <name>, unskip <name>: leave a quest mob out. only [off]: only your own targets. targets: a window for all of it."] =
+    "/scout macro [attack|noattack|off]: escribe una macro llamada Scout que selecciona a los enemigos de tus misiones. /scout macro add <nombre> (o tu objetivo), remove <nombre>, clear: tus propios objetivos. skip <nombre>, unskip <nombre>: dejar fuera a un enemigo de misión. only [off]: solo tus objetivos. targets: una ventana para todo eso."
+  L["Scout macro targets"] = "Objetivos de la macro Scout"
+  L["1. Your own targets"] = "1. Tus propios objetivos"
+  L["Type names separated by commas, or target a mob now: its name is added by itself."] = "Escribe nombres separados por comas, o selecciona un enemigo ahora: su nombre se agrega solo."
+  L["2. Quest mobs near you"] = "2. Enemigos de misión cerca de ti"
+  L["Untick the ones you do not want in the macro. The quest stays in your log."] = "Desmarca los que no quieres en la macro. La misión sigue en tu registro."
+  L["No quest mobs near you right now."] = "No hay enemigos de misión cerca de ti ahora."
+  L["Only my own targets: leave every quest mob out"] = "Solo mis objetivos: dejar fuera a todos los enemigos de misión"
+  L["Scout macro, quest mobs left out: %s."] = "Macro Scout, enemigos de misión que quedan fuera: %s."
+  L["Scout macro: only your own targets, no quest mobs. /scout macro only off brings them back."] = "Macro Scout: solo tus objetivos, sin enemigos de misión. /scout macro only off los trae de vuelta."
+  L["Scout macro: your own targets and your quest mobs."] = "Macro Scout: tus objetivos y los enemigos de tus misiones."
+  L["Add my target"] = "Agregar mi objetivo"
+  L["Save"] = "Guardar"
+  L["Cancel"] = "Cancelar"
+  L["Target a mob first (players cannot go in the macro)."] = "Selecciona primero a un enemigo (los jugadores no pueden ir en la macro)."
+  L["Scout macro, your targets: %s."] = "Macro Scout, tus objetivos: %s."
+  L["Macro targets"] = "Objetivos de la macro"
+  L["Write the macro"] = "Escribir la macro"
+  L["Opens a window to choose what the Scout macro targets: add mobs of your own by name or by targeting them, and untick the quest mobs you do not want. Same as /scout macro targets."] =
+    "Abre una ventana para elegir a quién selecciona la macro Scout: agrega enemigos tuyos por nombre o seleccionándolos, y desmarca los enemigos de misión que no quieres. Igual que /scout macro targets."
   L["Macros cannot be changed in combat; try again after the fight."] =
     "Las macros no se pueden cambiar en combate; prueba de nuevo después de la pelea."
   L["No free macro slot: delete a character macro and try again."] =
@@ -437,8 +456,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Scout macro: %s."] = "Macro Scout: %s."
   L["Drag the Scout macro from /macro to an action bar. It targets the nearest quest mob, marks it with a skull, pings it and attacks; it updates by itself outside combat."] =
     "Arrastra la macro Scout desde /macro a una barra de acción. Selecciona al enemigo de misión más cercano, lo marca con una calavera, lo señala y ataca; se actualiza sola fuera de combate."
-  L["/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it."] =
-    "/scout macro: escribe una macro llamada Scout que selecciona, marca y ataca a los enemigos de tus misiones. /scout macro noattack solo selecciona y marca; /scout macro off deja de actualizarla."
+  L["/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it. /scout macro add <name> puts a mob of your choice in it (your target when no name is given); /scout macro targets opens a window for the list."] =
+    "/scout macro: escribe una macro llamada Scout que selecciona, marca y ataca a los enemigos de tus misiones. /scout macro noattack solo selecciona y marca; /scout macro off deja de actualizarla. /scout macro add <nombre> le agrega un enemigo que elijas (tu objetivo si no das nombre); /scout macro targets abre una ventana con la lista."
   L["name not found"] = "nombre no encontrado"
   L["no known place"] = "sin lugar conocido"
   L["no place known for this quest"] = "sin lugar conocido para esta misión"
@@ -2551,6 +2570,7 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
     pcall(share.onSystem, (event == "UI_INFO_MESSAGE" and type(arg2) == "string") and arg2 or arg1)
   elseif event == "PLAYER_TARGET_CHANGED" then
     pcall(combat.onTarget)
+    if macro.onTarget then pcall(macro.onTarget) end
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     pcall(combat.onCast, arg1, arg3)  -- (unit, cast GUID, spell id)
   elseif event == "PLAYER_REGEN_DISABLED" then
@@ -3397,11 +3417,14 @@ end
 -- Names of the mobs behind the open objectives of every unfinished quest, nearest first.
 -- Questie places them (and knows who drops a quest item); a quest it has no data for falls
 -- back to the kill objectives the log shows, listed last.
-local function macroTargets()
+-- With `questOnly` it returns every quest mob near the player and nothing else, whatever
+-- the player left out: that is what the targets window lists.
+local function macroTargets(questOnly)
   local db = questieModule("QuestieDB")
-  local found, seen = {}, {}
+  local found, seen, skip = {}, {}, {}
   local function add(name, dist)
     local key = fold(name)
+    if skip[key] then return end
     if seen[key] then
       seen[key].dist = math.min(seen[key].dist, dist)
     else
@@ -3409,7 +3432,16 @@ local function macroTargets()
       found[#found + 1] = seen[key]
     end
   end
-  for _, quest in ipairs(getQuestLog()) do
+  -- The player's own targets (/scout macro add, or the targets dialog) are nearer than any
+  -- quest mob as far as the macro goes: they are written last, so they win.
+  local h = history()
+  if not questOnly then
+    for i, name in ipairs(macro.extra()) do add(name, -1000 + i) end
+    -- Quest mobs the player does not want (an elite to leave for later, a mob that is
+    -- everywhere). Their own targets were added first, so a name in both lists stays.
+    for _, name in ipairs(type(h.macroSkip) == "table" and h.macroSkip or {}) do skip[fold(name)] = true end
+  end
+  for _, quest in ipairs((questOnly or not h.macroOnly) and getQuestLog() or {}) do
     if quest.id and not quest.complete then
       local placed = false
       if db then
@@ -3517,7 +3549,279 @@ function macro.refreshSoon()
   end)
 end
 
+function macro.questMobs() return macroTargets(true) end
+
+-- Targets the player chose by hand, kept across sessions. Any mob can go in: a rare, an
+-- elite to wait for, the thing a quest database does not know about.
+macro.MAX_EXTRA = 8
+
+function macro.extra()
+  local h = history()
+  if type(h.macroTargets) ~= "table" then h.macroTargets = {} end
+  return h.macroTargets
+end
+
+-- Replaces the list from text ("Name one, Name two"): trimmed, no repeats, MAX_EXTRA at most.
+function macro.setExtra(text)
+  local list, seen = {}, {}
+  for name in tostring(text or ""):gmatch("[^,;\n]+") do
+    name = name:match("^%s*(.-)%s*$")
+    if name ~= "" and not seen[fold(name)] and #list < macro.MAX_EXTRA then
+      seen[fold(name)] = true
+      list[#list + 1] = name
+    end
+  end
+  history().macroTargets = list
+  return list
+end
+
+-- The name of the current target when it can go in the macro (not a player), else nil.
+function macro.targetName()
+  if isTrue(try(UnitIsPlayer, "target")) then return nil end
+  local name = plain(UnitName("target"))
+  return type(name) == "string" and name ~= "" and name or nil
+end
+
+-- Adds a name to comma-separated text unless it is already there. Returns the new text.
+function macro.appendName(text, name)
+  text = tostring(text or "")
+  for existing in text:gmatch("[^,;\n]+") do
+    if fold(existing:match("^%s*(.-)%s*$")) == fold(name) then return text end
+  end
+  return (text:match("%S") and (text:gsub("[%s,;]+$", "") .. ", ") or "") .. name
+end
+
+-- Quest mobs left out of the macro (names), kept across sessions.
+function macro.skipList()
+  local h = history()
+  if type(h.macroSkip) ~= "table" then h.macroSkip = {} end
+  return h.macroSkip
+end
+
+-- The targets window. Top: the player's own targets, typed or taken from the current
+-- target. Below: every quest mob near the player with a tick; unticking one leaves it out
+-- of the macro without touching the quest. Save writes the macro.
+macro.ROWS = 8
+
+-- `opener` is the window it was opened from (the TrailScout window, from its Tools page):
+-- that one steps aside while this is up and comes back when it closes, so the two never
+-- sit on top of each other.
+-- `onResult(text)` gets what saving answered, for a window that shows results.
+function macro.dialog(opener, onResult)
+  local f = macro.frame
+  if not f then
+    f = CreateFrame("Frame", "TrailScoutMacroFrame", UIParent, "BackdropTemplate")
+    f:SetSize(470, 300)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+    -- Above the TrailScout window and anything else at DIALOG level, and it takes its own
+    -- clicks: opened beside another window, the buttons of that one showed through it.
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetToplevel(true)
+    f:EnableMouse(true)
+    function f.close()
+      f:Hide()
+      local back = f.returnTo
+      f.returnTo = nil
+      if back then back:Show() end
+    end
+    if f.SetBackdrop then
+      f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+      f:SetBackdropColor(0, 0, 0, 1)
+    end
+    local function text(font, x, y, value, width)
+      local t = f:CreateFontString(nil, "OVERLAY", font)
+      t:SetPoint("TOPLEFT", x, y)
+      if width then
+        t:SetWidth(width)
+        t:SetJustifyH("LEFT")
+      end
+      t:SetText(value)
+      return t
+    end
+    local function button(label, width, onClick)
+      local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+      b:SetSize(width, 24)
+      b:SetText(label)
+      b:SetScript("OnClick", onClick)
+      return b
+    end
+    local function check(label)
+      local c = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+      c:SetSize(24, 24)
+      c.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      c.label:SetPoint("LEFT", c, "RIGHT", 4, 0)
+      c.label:SetText(label or "")
+      return c
+    end
+
+    text("GameFontNormalLarge", 14, -12, T("Scout macro targets"))
+    text("GameFontNormal", 14, -40, T("1. Your own targets"))
+    text("GameFontHighlightSmall", 14, -58, T("Type names separated by commas, or target a mob now: its name is added by itself."), 442)
+    local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    box:SetSize(290, 24)
+    box:SetPoint("TOPLEFT", 18, -76)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(0)
+    box:SetScript("OnEscapePressed", function() f.close() end)
+    f.box = box
+    f.addTarget = button(T("Add my target"), 140, function()
+      local name = macro.targetName()
+      if name then
+        box:SetText(macro.appendName(box:GetText(), name))
+      else
+        say(T("Target a mob first (players cannot go in the macro)."))
+      end
+    end)
+    f.addTarget:SetPoint("LEFT", box, "RIGHT", 8, 0)
+
+    text("GameFontNormal", 14, -112, T("2. Quest mobs near you"))
+    text("GameFontHighlightSmall", 14, -130, T("Untick the ones you do not want in the macro. The quest stays in your log."), 442)
+    f.none = text("GameFontDisableSmall", 18, -152, T("No quest mobs near you right now."))
+    f.rows = {}
+    for i = 1, macro.ROWS do
+      local row = check()
+      -- Two columns of four, so eight mobs do not make the window tall.
+      row:SetPoint("TOPLEFT", 14 + ((i - 1) % 2) * 226, -148 - math.floor((i - 1) / 2) * 24)
+      f.rows[i] = row
+    end
+    f.onlyMine = check(T("Only my own targets: leave every quest mob out"))
+    f.onlyMine:SetScript("OnClick", function() f.dim() end)
+
+    -- With "only my own targets" on, the quest mobs are shown faded: they are not used.
+    function f.dim()
+      local off = f.onlyMine:GetChecked()
+      for _, row in ipairs(f.rows) do
+        row:SetAlpha(off and 0.4 or 1)
+        row.label:SetAlpha(off and 0.4 or 1)
+      end
+    end
+
+    local function save()
+      local h = history()
+      local shown, skip = {}, {}
+      for _, row in ipairs(f.rows) do
+        if row.name then
+          shown[fold(row.name)] = true
+          if not row:GetChecked() then skip[#skip + 1] = row.name end
+        end
+      end
+      -- A mob left out earlier that is not near right now stays left out.
+      for _, name in ipairs(macro.skipList()) do
+        if not shown[fold(name)] then skip[#skip + 1] = name end
+      end
+      h.macroSkip = skip
+      h.macroOnly = f.onlyMine:GetChecked() and true or nil
+      macro.setExtra(box:GetText())
+      local report = f.onResult
+      f.close()
+      session.capture = {}
+      pcall(macro.command, "")
+      local said = session.capture
+      session.capture = nil
+      if report then pcall(report, table.concat(said, "\n\n")) end
+    end
+    f.save = button(T("Save"), 110, save)
+    f.save:SetPoint("BOTTOMRIGHT", -128, 12)
+    f.cancel = button(T("Cancel"), 110, function() f.close() end)
+    f.cancel:SetPoint("BOTTOMRIGHT", -12, 12)
+    box:SetScript("OnEnterPressed", save)
+    macro.frame = f
+  end
+
+  -- Fill it from what is saved and what is near the player right now.
+  local skip = {}
+  for _, name in ipairs(macro.skipList()) do skip[fold(name)] = true end
+  local mobs = macro.questMobs()
+  local used = 0
+  for i, row in ipairs(f.rows) do
+    local name = mobs[i]
+    row.name = name
+    row:SetShown(name ~= nil)
+    row.label:SetShown(name ~= nil)
+    if name then
+      used = i
+      row.label:SetText(name)
+      row:SetChecked(not skip[fold(name)])
+    end
+  end
+  f.none:SetShown(used == 0)
+  local listEnd = 148 + math.max(1, math.ceil(used / 2)) * 24
+  f.onlyMine:SetPoint("TOPLEFT", 14, -(listEnd + 8))
+  f.onlyMine:SetChecked(history().macroOnly and true or false)
+  f:SetHeight(listEnd + 8 + 24 + 50)
+  f.dim()
+  f.box:SetText(table.concat(macro.extra(), ", "))
+  f.box:SetCursorPosition(0)
+  if opener and opener ~= f and opener:IsShown() then
+    f.returnTo = opener
+    opener:Hide()
+  end
+  f.onResult = onResult
+  f:Show()
+end
+
+-- While the dialog is open, a new target goes into its box.
+function macro.onTarget()
+  local f = macro.frame
+  if not (f and f:IsShown()) then return end
+  local name = macro.targetName()
+  if name then f.box:SetText(macro.appendName(f.box:GetText(), name)) end
+end
+
 function macro.command(arg)
+  -- The first word is the order; the rest keeps its capitals (mob names).
+  local word, rest = tostring(arg or ""):match("^(%S*)%s*(.-)%s*$")
+  word = word:lower()
+  if word == "targets" or word == "edit" or word == "objetivos" then
+    macro.dialog()
+    return
+  end
+  if word == "add" or word == "agregar" then
+    local name = rest ~= "" and rest or macro.targetName()
+    if not name then
+      say(T("Target a mob first (players cannot go in the macro)."))
+      return
+    end
+    local list = macro.setExtra(macro.appendName(table.concat(macro.extra(), ", "), name))
+    say(string.format(T("Scout macro, your targets: %s."), table.concat(list, ", ")))
+    arg = ""
+  elseif word == "remove" or word == "quitar" then
+    local keep = {}
+    for _, name in ipairs(macro.extra()) do
+      if fold(name) ~= fold(rest) then keep[#keep + 1] = name end
+    end
+    macro.setExtra(table.concat(keep, ", "))
+    say(string.format(T("Scout macro, your targets: %s."), #keep > 0 and table.concat(keep, ", ") or T("none")))
+    arg = ""
+  elseif word == "clear" or word == "limpiar" then
+    macro.setExtra("")
+    say(string.format(T("Scout macro, your targets: %s."), T("none")))
+    arg = ""
+  elseif word == "skip" or word == "saltar" or word == "unskip" or word == "incluir" then
+    local name = rest ~= "" and rest or macro.targetName()
+    if not name then
+      say(T("Target a mob first (players cannot go in the macro)."))
+      return
+    end
+    local keep = {}
+    for _, other in ipairs(macro.skipList()) do
+      if fold(other) ~= fold(name) then keep[#keep + 1] = other end
+    end
+    if word == "skip" or word == "saltar" then keep[#keep + 1] = name end
+    history().macroSkip = keep
+    say(string.format(T("Scout macro, quest mobs left out: %s."), #keep > 0 and table.concat(keep, ", ") or T("none")))
+    arg = ""
+  elseif word == "only" or word == "solo" then
+    local on = rest:lower() ~= "off"
+    history().macroOnly = on and true or nil
+    say(on and T("Scout macro: only your own targets, no quest mobs. /scout macro only off brings them back.")
+      or T("Scout macro: your own targets and your quest mobs."))
+    arg = ""
+  else
+    arg = word
+  end
   if arg == "off" then
     setSetting("macroAuto", false)
     say(T("The Scout macro is no longer updated. /scout macro turns it back on."))
@@ -3527,7 +3831,7 @@ function macro.command(arg)
     setSetting("macroAttack", arg == "attack")
     session.macroBody = nil
   elseif arg ~= "" then
-    say(T("/scout macro [attack|noattack|off]: writes a macro named Scout that targets the mobs of your quests."))
+    say(T("/scout macro [attack|noattack|off]: writes a macro named Scout that targets the mobs of your quests. /scout macro add <name> (or your target), remove <name>, clear: your own targets. skip <name>, unskip <name>: leave a quest mob out. only [off]: only your own targets. targets: a window for all of it."))
     return
   end
   setSetting("macroAuto", true)
@@ -4939,7 +5243,7 @@ local HELP_LINES = {
   "/scout route [next|<n>|list|map <n>|clear]: walk the loaded route, one TomTom waypoint per stop; list prints every stop and map <n> opens the world map on one. /scout import <TSR1 line>: load the route an AI chat gave you.",
   "/scout share: sends the loaded route to your group; members with TrailScout take it with /scout share accept, everyone else sees the current stop in party chat.",
   "/scout ready: says in party chat what you are short of before a dungeon (gear, bags, supplies, drinks); members with TrailScout answer with theirs.",
-  "/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it.",
+  "/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it. /scout macro add <name> puts a mob of your choice in it (your target when no name is given); /scout macro targets opens a window for the list.",
   "/scout addons: loaded addons that do the same job. /scout addons load: measures for 30 seconds which addons use the most memory and CPU, to find the one slowing the game; /scout addons copy opens the last report to copy. /scout addons errors: the Lua errors of every addon this session.",
   "/scout config: a window with every switch and the full help (also on the minimap button).",
   "Privacy: the snapshot and the copy box include names of party members, friends, guild and communities. It stays on your computer until you paste or share it.",
@@ -5440,7 +5744,10 @@ local function buildOptions()
     local lines = session.capture
     session.capture = nil
     if not ok then lines[#lines + 1] = tostring(result) end
-    showTool(type(result) == "string" and result or table.concat(lines, "\n\n"))
+    -- A tool that opens a window of its own says nothing yet: what is shown stays.
+    if type(result) == "string" or #lines > 0 then
+      showTool(type(result) == "string" and result or table.concat(lines, "\n\n"))
+    end
   end
   frame.showAbilities = function() showTool(remind.abilitiesText()) end
   session.onAddonLoad = function()
@@ -5466,8 +5773,12 @@ local function buildOptions()
         function() share.command("") end },
       { T("Ready check"), T("Says in party chat what you are short of before a dungeon. Same as /scout ready."),
         function() share.ready() end },
-      { T("Scout macro"), T("Writes a macro named Scout that targets and marks the mobs of your quests: drag it to a bar. Same as /scout macro."),
+    } },
+    { T("Scout macro"), {
+      { T("Write the macro"), T("Writes a macro named Scout that targets and marks the mobs of your quests: drag it to a bar. Same as /scout macro."),
         function() macro.command("") end },
+      { T("Macro targets"), T("Opens a window to choose what the Scout macro targets: add mobs of your own by name or by targeting them, and untick the quest mobs you do not want. Same as /scout macro targets."),
+        function() macro.dialog(frame, showTool) end },
     } },
   }
   -- Laid out from the list: three buttons to a row beside the group's name, a group with
@@ -5782,7 +6093,7 @@ command = function(msg)
     share.command(shareArg)
     return
   end
-  local macroArg = lower:match("^macro%s*(.*)$")
+  local macroArg = msg:match("^[Mm][Aa][Cc][Rr][Oo]%s*(.*)$")
   if macroArg then
     macro.command(macroArg)
     return

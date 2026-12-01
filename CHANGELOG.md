@@ -3,8 +3,20 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
-## Unreleased
+## TrailScout 1.14.0
 
+- The Scout macro takes targets of your own. `/scout macro add <name>` adds a mob by name,
+  `/scout macro add` adds your current target, and `/scout macro targets` (or **Macro
+  targets** on the Tools page) opens a small window: type names, or target a mob while it is
+  open and its name goes in. Yours come before the quest mobs in the macro, so they win.
+  `/scout macro remove <name>` and `/scout macro clear` take them out. Up to 8, kept across
+  sessions.
+- A quest mob can be left out of the Scout macro without dropping its quest: the targets
+  window lists the quest mobs near you, each with a tick to untick, and
+  `/scout macro skip <name>` / `unskip <name>` do the same. **Only my own targets** in that
+  window, or `/scout macro only` (`only off` to undo), leaves every quest mob out.
+- The targets window opens above the TrailScout window, which steps aside while it is up and
+  comes back when it closes, with what was saved shown on the Tools page.
 - The Help page's topic on a slow game mentions `/scout addons errors`.
 - The Tools page lays its buttons out from the list of tools (three to a row, wrapping by
   group) and places the result box under the last row, so adding a tool no longer means

@@ -79,6 +79,9 @@ for another, so get those two yourself.
 | `/scout share` | Send the loaded route to your group. Members with TrailScout take it with `/scout share accept`; the rest see the current stop in party chat. |
 | `/scout ready` | Before a dungeon: says in party chat what you are short of; members with TrailScout answer with theirs. |
 | `/scout macro` | Writes a macro named Scout that targets, marks and attacks the mobs of your quests, and keeps it current. Drag it from `/macro` to a bar. |
+| `/scout macro add <name>` / `remove <name>` / `clear` | Your own targets for the Scout macro: add a mob by name (your current target when no name is given), take one out, or empty the list. Up to 8, written before the quest mobs so they win. |
+| `/scout macro skip <name>` / `unskip <name>` / `only` / `only off` | Leave a quest mob out of the macro without dropping its quest, bring it back, or keep only your own targets. |
+| `/scout macro targets` | A window for all of it: your own targets (type them, or target a mob while it is open), a tick for each quest mob near you, and **Only my own targets**. Also the **Macro targets** button on the Tools page. |
 | `/scout import <TSR1 line>` | Load the route an AI chat gave you (same as the box on the Start page). |
 | `/scout <item link>` | NEED or GREED for that item. |
 | `/scout weights` | Show or set the stat weights behind the loot advice. |
