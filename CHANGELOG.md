@@ -12,7 +12,13 @@ is uploaded to CurseForge.
   the count beside what each addon costs: an addon that raises an error on every frame is a
   common reason for a slow game. Nothing is hidden: errors still reach the game's own window,
   and with BugGrabber installed TrailScout reads its list and leaves the handler alone.
-  `tools/analyze.py` prints them.
+  `tools/analyze.py` prints them. Errors are counted from the moment TrailScout loads, so
+  an addon that fails while loading is in the list.
+- `/whereis <party member>` no longer says it is following someone whose position the game
+  hides (in an instance, or on another continent): it says why and stops there.
+- A route stop tied to a quest is checked again when the quest log was not loaded yet at
+  login; it used to wait for the next quest log event.
+- Two buttons of the window were too narrow for their Spanish labels.
 - Offline tools: an objective item that a quest NPC hands out is no longer shown as a drop.
   `tools/guide.py` says so and names that NPC's other quests with what they ask for (the fish
   of Catch of the Day come from a repeatable quest that wants shellfish), and the

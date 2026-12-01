@@ -921,6 +921,21 @@ test("/whereis <party member>: the arrow follows them, the map opens on them, an
   `);
 });
 
+test("/whereis <party member>: a hidden position says so once, without claiming to follow", () => {
+  withAddon(ONE_ITEM + `
+    STUB.installTomTom()
+    STUB.units.party1 = { name = "Porla" }
+    STUB.x, STUB.y = nil, nil   -- in an instance: the client gives no position
+  `, LOGIN + `
+    login()
+    STUB.clearChat()
+    SlashCmdList.TRAILSCOUTWHERE("Porla")
+    assert(STUB.said("Porla: position hidden (instance or other continent)."), "the reason is missing")
+    assert(not STUB.said("following Porla"), "it must not say it follows someone it cannot place")
+    assert(STUB.arrow == nil)
+  `);
+});
+
 test("/whereis: with no argument reads the NPC id from an obfuscated target GUID", () => {
   withAddon(ONE_ITEM + QUESTIE + `STUB.installTomTom()`, `
     STUB.target = { name = "Apothecary Lydon", id = 2216 }
@@ -2080,6 +2095,44 @@ test("addon errors: counted per addon with the first message, and still shown by
   `);
 });
 
+test("addon errors: one raised before login is counted, and a flood of different messages stays honest", () => {
+  withAddon(ONE_ITEM, LOGIN + `
+    -- An addon that fails while its files load, before any character is in the world.
+    STUB.raise("Interface/AddOns/Early/init.lua:3: attempt to call global 'Missing' (a nil value)")
+    login()
+    assert(TrailScoutHistory.luaErrors.addons.Early.n == 1, "an error before login was lost")
+
+    -- 400 different messages from one addon: only 300 are remembered. A repeat of a
+    -- forgotten one is another error, not another kind.
+    for i = 1, 400 do STUB.raise("Interface/AddOns/Noisy/a.lua:1: value " .. i) end
+    for _ = 1, 50 do STUB.raise("Interface/AddOns/Noisy/a.lua:1: value 400") end
+    local noisy = TrailScoutHistory.luaErrors.addons.Noisy
+    assert(noisy.n == 450, "count: " .. noisy.n)
+    assert(noisy.kinds == 299, "kinds must stop at what is remembered (300 with Early's): " .. noisy.kinds)
+
+    -- More addons than the book holds: the rest share one line and nothing grows past the cap.
+    for i = 1, 60 do STUB.raise("Interface/AddOns/Addon" .. i .. "/x.lua:1: boom") end
+    local owners = 0
+    for _ in pairs(TrailScoutHistory.luaErrors.addons) do owners = owners + 1 end
+    assert(owners == 40, "owners: " .. owners)
+    assert(TrailScoutHistory.luaErrors.addons["?"].n >= 20, "the overflow goes under ?")
+    slash("")
+    assert(TrailScoutDB.luaErrorSource == "handler", "source: " .. tostring(TrailScoutDB.luaErrorSource))
+  `);
+});
+
+test("addon errors: BugGrabber without callbacks means no count, and the list says so", () => {
+  withAddon(ONE_ITEM + `BugGrabber = {}`, LOGIN + `
+    local before = geterrorhandler()
+    login()
+    assert(geterrorhandler() == before, "the handler must not be wrapped next to BugGrabber")
+    STUB.clearChat()
+    slash("addons errors")
+    assert(STUB.said("errors cannot be counted here"), "it must not claim there were no errors")
+    assert(not STUB.said("no addon errors this session."))
+  `);
+});
+
 test("addon errors: with BugGrabber installed its list is read and the handler is left alone", () => {
   withAddon(ONE_ITEM + `
     local listeners = {}
@@ -2091,6 +2144,9 @@ test("addon errors: with BugGrabber installed its list is read and the handler i
     assert(geterrorhandler() == before, "the error handler must not be replaced next to BugGrabber")
     STUB.bug("Interface/AddOns/Questie/Modules/Tracker.lua:9: attempt to compare nil with number")
     assert(TrailScoutHistory.luaErrors.addons.Questie.n == 1, "BugGrabber's error was not counted")
+    -- BugGrabber reports a blocked action as an error of its own: it is not counted twice.
+    STUB.fire("ADDON_ACTION_BLOCKED", "Bartender4", "CastSpellByName()")
+    assert(TrailScoutHistory.luaErrors.addons.Bartender4 == nil and TrailScoutHistory.luaErrors.total == 1, "counted twice")
   `);
 });
 

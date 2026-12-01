@@ -472,6 +472,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["The Tools page of this window has a button for each of these, and shows the answer in a box you can copy. /scout abilities lists what you have learned: each ability with its highest rank, and your professions with their level. /scout addons load watches every addon for 30 seconds and ranks them by what they cost, to find the one slowing the game; /scout addons copy opens the last report to paste to someone."] =
     "La página Herramientas de esta ventana tiene un botón para cada una de estas cosas y muestra la respuesta en un cuadro que puedes copiar. /scout abilities lista lo que tienes aprendido: cada habilidad con su rango más alto, y tus profesiones con su nivel. /scout addons load observa cada addon durante 30 segundos y los ordena por lo que cuestan, para encontrar el que pone lento el juego; /scout addons copy abre el último reporte para pegárselo a alguien."
   L["blocked action: "] = "acción bloqueada: "
+  L["errors cannot be counted here: another addon owns the error handler, or this client does not allow it."] =
+    "aquí no se pueden contar los errores: otro addon maneja los errores, o este cliente no lo permite."
   L["no addon errors this session."] = "ningún addon tuvo errores en esta sesión."
   L["addon errors this session, most first:"] = "errores de addons en esta sesión, de más a menos:"
   L["%s: %d errors (%d different). First: %s"] = "%s: %d errores (%d distintos). El primero: %s"
@@ -1825,9 +1827,10 @@ end
 -- XP pacing. A play session survives /reload and ends after SESSION_GAP seconds without a
 -- snapshot. One XP sample is kept every SAMPLE_EVERY seconds (about the last hour), so the
 -- recent rate is not diluted by an AFK break earlier in the session.
-local SESSION_GAP, SAMPLE_EVERY, MAX_SAMPLES, MIN_PACE_SECONDS = 1800, 300, 13, 300
-
+-- (The constants live inside the function: the file's top level is close to Lua's limit of
+-- 200 local variables.)
 local function getPace()
+  local SESSION_GAP, SAMPLE_EVERY, MAX_SAMPLES, MIN_PACE_SECONDS = 1800, 300, 13, 300
   local h, now = history(), time()
   local s = h.pace
   if not s or now - (s.lastSeen or 0) > SESSION_GAP then
@@ -2270,8 +2273,8 @@ end
 -- time. The client converts map positions to world positions for any map, so all zones are
 -- measured once per session without visiting them. Map IDs are probed in a range because
 -- Forever adds zones whose IDs are not listed anywhere.
-local MAP_ID_PROBE = 2600
 local function getMapSizes()
+  local MAP_ID_PROBE = 2600
   if not (C_Map and C_Map.GetWorldPosFromMapPos and C_Map.GetMapInfo and CreateVector2D) then return nil end
   local zoneType = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
   local topLeft, bottomRight = CreateVector2D(0, 0), CreateVector2D(1, 1)
@@ -2411,6 +2414,7 @@ local function buildSnapshot()
   section("casts", function() return TrailScoutHistory and TrailScoutHistory.casts end)
   section("addonLoad", function() return TrailScoutHistory and TrailScoutHistory.addonLoad end)
   section("luaErrors", function() return TrailScoutHistory and TrailScoutHistory.luaErrors end)
+  section("luaErrorSource", function() return session.errorSource and session.errorSource() end)
   section("selfCost", function()
     local rows, total = {}, 0
     for label, c in pairs(session.costs) do
@@ -2513,7 +2517,7 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
     end)
     onXPUpdate()
     requestRosters()
-    if session.hookErrors then pcall(session.hookErrors) end
+    if session.attachErrors then pcall(session.attachErrors) end
     pcall(share.register)
     if C_Timer then
       C_Timer.After(10, function() scheduleAlerts() end)
@@ -2955,6 +2959,7 @@ local function followPartyMember(unit, name)
   end
   update()
   if arrowUid and C_Timer and C_Timer.NewTicker then followTicker = C_Timer.NewTicker(2, session.costed("timer: /whereis arrow", update)) end
+  return arrowUid ~= nil  -- false: update() already said why (hidden position, no party member)
 end
 
 -- "Show on map": the last place /whereis found, opened on the world map so a far target can
@@ -3032,8 +3037,9 @@ local function where(msg)
       return
     end
     clearArrow()
-    followPartyMember(unit, member)
-    say(string.format(T("following %s (party member)."), member) .. (lastWhere and lastWhere.name == member and (" " .. mapLink()) or ""))
+    if followPartyMember(unit, member) then
+      say(string.format(T("following %s (party member)."), member) .. (lastWhere and lastWhere.name == member and (" " .. mapLink()) or ""))
+    end
     return
   end
 
@@ -3112,7 +3118,7 @@ function remind.stopDone(point)
   for _, q in ipairs(getQuestLog()) do
     if q.id then log[q.id], count = q, count + 1 end
   end
-  if count == 0 then return false end  -- quest log not loaded yet: do not guess
+  if count == 0 then return nil end  -- quest log not loaded yet: do not guess (nil: ask again)
   for _, rule in ipairs(point.done) do
     local q, state = log[rule[1]], rule[2]
     local met
@@ -3182,8 +3188,14 @@ local function routeTick()
   -- Reading the whole quest log is the costly part, so only after it changed (and once for
   -- each new stop).
   local check = point.done and remind.routeChecks % 3 == 0 and (session.routeLogDirty or remind.checkedStop ~= point)
-  if check then session.routeLogDirty, remind.checkedStop = nil, point end
-  if check and remind.stopDone(point) then
+  local stopDone = false
+  if check then
+    stopDone = remind.stopDone(point)
+    -- nil: the quest log was not loaded. Keep the check owed, so it is not lost until the
+    -- next quest log event.
+    if stopDone ~= nil then session.routeLogDirty, remind.checkedStop = nil, point end
+  end
+  if stopDone then
     routeRemoveWaypoint(routeIndex)
     routeGoTo(routeIndex)
     return
@@ -4658,7 +4670,7 @@ function addonLoad.finish(first)
     if now.cpu and before.cpu then row.cpu = math.floor((now.cpu - before.cpu) / seconds * 10 + 0.5) / 10 end
     if now.frame then row.frame = math.floor(now.frame * 100 + 0.5) / 100; hasFrame = true end
     if now.peak then row.peak = math.floor(now.peak * 10 + 0.5) / 10 end
-    local raised = TrailScoutHistory and TrailScoutHistory.luaErrors and TrailScoutHistory.luaErrors.addons[name]
+    local raised = addonLoad.book.addons[name]
     if raised and (raised.n or 0) > 0 then row.errors = raised.n end
     total = total + now.mem
     rows[#rows + 1] = row
@@ -4735,13 +4747,11 @@ end
 ----------------------------------------------------------------------------------------
 addonLoad.maxOwners, addonLoad.maxSeen = 40, 300
 
-function addonLoad.errorBook()
-  local h = history()
-  if type(h.luaErrors) ~= "table" then
-    h.luaErrors = { since = date("%Y-%m-%d %H:%M"), total = 0, addons = {} }
-  end
-  return h.luaErrors
-end
+-- The book lives in a table of its own from the moment this file loads, so an addon that
+-- fails while loading (the most common kind of error) is counted too; at login it is hung on
+-- the saved history, which does not exist yet when the file runs.
+addonLoad.book = { since = date("%Y-%m-%d %H:%M"), total = 0, addons = {} }
+addonLoad.errorSeen, addonLoad.seenCount = {}, 0
 
 -- Whose error it is: the addon folder in the file path the message starts with.
 function addonLoad.errorOwner(message)
@@ -4758,9 +4768,9 @@ function addonLoad.onError(message, owner)
   pcall(function()
     message = plain(message)
     if type(message) ~= "string" then message = tostring(message) end
+    local book = addonLoad.book
     -- The same error repeats thousands of times: after the first, only a counter moves.
-    local entry = addonLoad.errorSeen and addonLoad.errorSeen[message]
-    local book = addonLoad.errorBook()
+    local entry = addonLoad.errorSeen[message]
     if not entry then
       owner = plain(owner)
       if type(owner) ~= "string" or owner == "" then owner = addonLoad.errorOwner(message) end
@@ -4768,61 +4778,76 @@ function addonLoad.onError(message, owner)
       if not entry then
         local owners = 0
         for _ in pairs(book.addons) do owners = owners + 1 end
-        if owners >= addonLoad.maxOwners then owner = "?" end
+        if owners >= addonLoad.maxOwners - 1 then owner = "?" end  -- the last place is for "?"
         entry = book.addons[owner] or { n = 0, kinds = 0 }
         book.addons[owner] = entry
       end
-      entry.kinds = entry.kinds + 1
       if not entry.first then
         entry.first = message:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("%s+", " "):sub(1, 240)
       end
-      addonLoad.errorSeen = addonLoad.errorSeen or {}
-      if (addonLoad.seenCount or 0) < addonLoad.maxSeen then
+      -- Only a message that is remembered counts as a different one: once the memory is
+      -- full a repeat cannot be told from a new error, and it must not pass for one.
+      if addonLoad.seenCount < addonLoad.maxSeen then
         addonLoad.errorSeen[message] = entry
-        addonLoad.seenCount = (addonLoad.seenCount or 0) + 1
+        addonLoad.seenCount = addonLoad.seenCount + 1
+        entry.kinds = entry.kinds + 1
       end
     end
     entry.n = entry.n + 1
     entry.last = time()
-    book.total = (book.total or 0) + 1
+    book.total = book.total + 1
   end)
   addonLoad.recording = nil
 end
 
--- Called once at login. With BugGrabber installed its own list is the source; otherwise
--- the game's error handler is wrapped, and the previous one still runs.
+-- Where the errors come from, decided once when this file loads:
+--   "BugGrabber": that addon owns the error handler; its callback is used and the handler
+--                 is never touched.
+--   "handler":    the game's error handler is wrapped; the previous one still runs with the
+--                 same message.
+--   "none":       neither is possible (BugGrabber without callbacks, or a client that does
+--                 not let the handler be set): nothing is counted, and the list says so.
 function session.hookErrors()
-  if addonLoad.hooked then return end
-  addonLoad.hooked = true
-  history().luaErrors = nil  -- errors are per session
-  addonLoad.errorSeen, addonLoad.seenCount = {}, 0
-  if type(BugGrabber) == "table" and type(BugGrabber.RegisterCallback) == "function" then
-    local ok = pcall(BugGrabber.RegisterCallback, addonLoad, "BugGrabber_BugGrabbed", function(_, bug)
-      addonLoad.onError(type(bug) == "table" and bug.message or bug)
-    end)
-    if ok then
-      addonLoad.errorSource = "BugGrabber"
-      return
+  if addonLoad.errorSource then return end
+  addonLoad.errorSource = "none"
+  if type(BugGrabber) == "table" then
+    if type(BugGrabber.RegisterCallback) ~= "function" then try(BugGrabber.setupCallbacks) end
+    if type(BugGrabber.RegisterCallback) == "function" then
+      local ok = pcall(BugGrabber.RegisterCallback, addonLoad, "BugGrabber_BugGrabbed", function(_, bug)
+        addonLoad.onError(type(bug) == "table" and bug.message or bug)
+      end)
+      if ok then addonLoad.errorSource = "BugGrabber" end
     end
+    return
   end
-  if type(geterrorhandler) == "function" and type(seterrorhandler) == "function" then
-    local previous = geterrorhandler()
-    seterrorhandler(function(message, ...)
-      addonLoad.onError(message)
-      if type(previous) == "function" then return previous(message, ...) end
-    end)
-    addonLoad.errorSource = "handler"
+  if type(geterrorhandler) ~= "function" or type(seterrorhandler) ~= "function" then return end
+  local previous = geterrorhandler()
+  local function handler(message, ...)
+    addonLoad.onError(message)
+    if type(previous) == "function" then return previous(message, ...) end
   end
+  pcall(seterrorhandler, handler)
+  if geterrorhandler() == handler then addonLoad.errorSource = "handler" end
 end
+pcall(session.hookErrors)
 
 -- The game refused an action to an addon (a protected function, or one called in combat).
+-- BugGrabber reports these as errors of its own, so they are not counted a second time.
 function session.onBlocked(addon, what)
+  if addonLoad.errorSource == "BugGrabber" then return end
   addonLoad.onError(T("blocked action: ") .. tostring(plain(what) or "?"), addon)
+end
+
+function session.errorSource() return addonLoad.errorSource end
+
+-- At login the saved history exists: the book of this session replaces the last one's.
+function session.attachErrors()
+  history().luaErrors = addonLoad.book
 end
 
 -- { { name, n, kinds, first }, ... } with the addon that raised the most errors first.
 function addonLoad.errorRows()
-  local book = TrailScoutHistory and TrailScoutHistory.luaErrors
+  local book = addonLoad.book
   local rows = {}
   for name, entry in pairs(type(book) == "table" and book.addons or {}) do
     rows[#rows + 1] = { name = name, n = entry.n or 0, kinds = entry.kinds or 0, first = entry.first }
@@ -4836,6 +4861,9 @@ end
 
 function addonLoad.errorLines()
   local rows = addonLoad.errorRows()
+  if addonLoad.errorSource == "none" then
+    return { T("errors cannot be counted here: another addon owns the error handler, or this client does not allow it.") }
+  end
   if #rows == 0 then return { T("no addon errors this session.") } end
   local lines = { T("addon errors this session, most first:") }
   for _, row in ipairs(rows) do
@@ -5235,7 +5263,7 @@ local function buildOptions()
 
   heading(T("Find an NPC, an object or a party member"), -274)
   frame.findBox = make("EditBox", nil, start, "InputBoxTemplate")
-  frame.findBox:SetSize(250, 24)
+  frame.findBox:SetSize(240, 24)
   frame.findBox:SetPoint("TOPLEFT", 6, -296)
   frame.findBox:SetAutoFocus(false)
   frame.findBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
@@ -5249,7 +5277,7 @@ local function buildOptions()
   frame.find:SetPoint("LEFT", frame.findBox, "RIGHT", 8, 0)
   frame.findMap = button(start, T("Show on map"), 100, function() where("map") end)
   frame.findMap:SetPoint("LEFT", frame.find, "RIGHT", 6, 0)
-  frame.findClear = button(start, T("Clear arrow"), 100, function() where("off") end)
+  frame.findClear = button(start, T("Clear arrow"), 110, function() where("off") end)
   frame.findClear:SetPoint("LEFT", frame.findMap, "RIGHT", 6, 0)
   frame.findHelp = start:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   frame.findHelp:SetPoint("TOPLEFT", 0, -326)
@@ -5318,9 +5346,9 @@ local function buildOptions()
     refreshOptions()
   end
   frame.weights:SetScript("OnEnterPressed", applyWeights)
-  frame.applyWeights = button(page, T("Apply"), 80, applyWeights)
+  frame.applyWeights = button(page, T("Apply"), 76, applyWeights)
   frame.applyWeights:SetPoint("TOPLEFT", 0, y - 76)
-  frame.resetWeights = button(page, T("Reset"), 80, function()
+  frame.resetWeights = button(page, T("Reset"), 90, function()
     weightsCommand("reset")
     refreshOptions()
   end)
