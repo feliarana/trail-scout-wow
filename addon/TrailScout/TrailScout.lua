@@ -70,6 +70,8 @@ end
 -- Every chat message goes through here so it carries the addon name.
 local function say(text)
   DEFAULT_CHAT_FRAME:AddMessage("|cFF54E33BTrailScout|r: " .. text)
+  -- The Tools page of the window shows what a command answered (session.capture is its list).
+  if session.capture then session.capture[#session.capture + 1] = text end
 end
 
 -- Localization: the English text is the key, so a missing translation falls back to English.
@@ -335,6 +337,12 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "/whereis <npc | objeto | miembro del grupo>: lo encuentra, con flecha (TomTom) y un link para verlo en el mapa. /whereis map vuelve a abrir el mapa, /whereis off borra la flecha. Necesita Questie."
   L["/scout <shift-clicked item>: NEED or GREED verdict against what you wear."] =
     "/scout <item con shift-clic>: veredicto de NECESIDAD o CODICIA contra lo que tienes puesto."
+  L["/scout abilities: lists what you have learned, each ability with its highest rank, and your skills with their level."] =
+    "/scout abilities: lista lo que tienes aprendido, cada habilidad con su rango más alto, y tus habilidades de profesión con su nivel."
+  L["the spellbook is not loaded yet: try again in a moment."] = "el libro de hechizos todavía no cargó: prueba de nuevo en un momento."
+  L["abilities you know, with the highest rank learned:"] = "habilidades que conoces, con el rango más alto aprendido:"
+  L["Skills"] = "Profesiones"
+  L["abilities (highest rank learned): "] = "habilidades (rango más alto aprendido): "
   L["/scout weights: show or set the stat weights used for loot advice and tooltips."] =
     "/scout weights: muestra o cambia los pesos de estadísticas del consejo de botín y los tooltips."
   L["/scout alerts [on|off]: warnings for bags, durability, talent points, and ammo and pet for hunters."] =
@@ -452,6 +460,35 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Addon load report (%d characters), already selected: just press Ctrl+C."] = "Reporte de carga de addons (%d caracteres), ya seleccionado: solo presiona Ctrl+C."
   L["full report, ready to paste to someone:"] = "reporte completo, listo para pegárselo a alguien:"
   L["Copy the report"] = "Copiar el reporte"
+  L["Tools"] = "Herramientas"
+  L["My abilities"] = "Mis habilidades"
+  L["Last addon report"] = "Último reporte"
+  L["Measure addon load"] = "Medir addons"
+  L["Share route"] = "Compartir ruta"
+  L["Ready check"] = "¿Listos?"
+  L["Scout macro"] = "Macro Scout"
+  L["Your character"] = "Tu personaje"
+  L["Group"] = "Grupo"
+  L["Result"] = "Resultado"
+  L["Select all"] = "Seleccionar todo"
+  L["then Ctrl+C to copy"] = "y luego Ctrl+C para copiar"
+  L["Selects the whole text: then press Ctrl+C to copy it and paste it anywhere."] = "Selecciona todo el texto: luego presiona Ctrl+C para copiarlo y pégalo donde quieras."
+  L["Ask an AI about your character, find an NPC, or paste a route."] = "Pregúntale a una IA sobre tu personaje, busca un NPC o pega una ruta."
+  L["The stops of the loaded route, with the plan's notes."] = "Las paradas de la ruta cargada, con las notas del plan."
+  L["Your abilities, which addon slows the game, and group commands."] = "Tus habilidades, qué addon pone lento el juego y los comandos de grupo."
+  L["Switch each reminder on or off and set your stat weights."] = "Activa o desactiva cada aviso y ajusta tus pesos de estadísticas."
+  L["Every feature explained, with its commands."] = "Cada función explicada, con sus comandos."
+  L["Every ability you know with its highest rank, and your professions with their level. Same as /scout abilities."] = "Cada habilidad que conoces con su rango más alto, y tus profesiones con su nivel. Igual que /scout abilities."
+  L["Watches every addon for 30 seconds to find the one slowing the game. Keep playing; the report appears here. Same as /scout addons load."] = "Observa cada addon durante 30 segundos para encontrar el que pone lento el juego. Sigue jugando; el reporte aparece aquí. Igual que /scout addons load."
+  L["The last measurement again, one addon per line."] = "La última medición otra vez, un addon por línea."
+  L["Lists the addons you have that do the same job twice. Same as /scout addons."] = "Lista los addons que tienes que hacen el mismo trabajo dos veces. Igual que /scout addons."
+  L["Sends the loaded route to your party. Same as /scout share."] = "Le envía la ruta cargada a tu grupo. Igual que /scout share."
+  L["Says in party chat what you are short of before a dungeon. Same as /scout ready."] = "Dice en el chat del grupo qué te falta antes de una mazmorra. Igual que /scout ready."
+  L["Writes a macro named Scout that targets and marks the mobs of your quests: drag it to a bar. Same as /scout macro."] = "Escribe una macro llamada Scout que selecciona y marca a los enemigos de tus misiones: arrástrala a una barra. Igual que /scout macro."
+  L["Opens a box with the summary of your character to paste into an AI chat. Same as /scout."] = "Abre una caja con el resumen de tu personaje para pegarlo en un chat de IA. Igual que /scout."
+  L["Starts the loaded route at its first open stop. Same as /scout route."] = "Empieza la ruta cargada en su primera parada pendiente. Igual que /scout route."
+  L["Takes the route's waypoints off the map. Same as /scout route clear."] = "Quita del mapa los puntos de la ruta. Igual que /scout route clear."
+  L["Lists the addons you have that do the same job twice, in chat. Same as /scout addons."] = "Lista en el chat los addons que tienes que hacen el mismo trabajo dos veces. Igual que /scout addons."
   L["(or /scout addons copy)"] = "(o /scout addons copy)"
   L["no addon load report yet: type /scout addons load."] = "todavía no hay reporte de carga de addons: escribe /scout addons load."
   L["already measuring, wait for the report."] = "ya está midiendo, espera el reporte."
@@ -2550,6 +2587,75 @@ end)
 -- Compact one-line export of the current snapshot, shown in a copy box so it can be pasted
 -- straight into an AI chat without a /reload. Its words follow the client language like the
 -- rest of the addon; the FX1 marker and the Q<id> quest tags stay as they are.
+-- Abilities as the player thinks of them: one entry per ability with the highest rank
+-- learned ("Arcane Shot 5"), per spellbook tab. The spellbook lists every rank on its own
+-- line; passives are left out. Returns { { name = tab, list = { "Name 5", ... } }, ... }.
+function remind.abilities(spellbook)
+  local tabs = {}
+  -- A menu that opens other spells ("Aspect", "Track") is listed like a spell but has no
+  -- spell id; on a client that gives ids, an entry without one is such a menu.
+  local hasIds = false
+  for _, tab in ipairs(spellbook or {}) do
+    for _, spell in ipairs(tab.spells or {}) do
+      if spell.id then hasIds = true end
+    end
+  end
+  for _, tab in ipairs(spellbook or {}) do
+    local order, best = {}, {}
+    for _, spell in ipairs(tab.spells or {}) do
+      local name = plainText(spell.name)
+      if name and name ~= "" and not spell.passive and (spell.id or not hasIds) then
+        local rank = tonumber(tostring(spell.rank or ""):match("%d+")) or 0
+        if best[name] == nil then order[#order + 1] = name end
+        if rank >= (best[name] or 0) then best[name] = rank end
+      end
+    end
+    local list = {}
+    for i, name in ipairs(order) do list[i] = best[name] > 0 and (name .. " " .. best[name]) or name end
+    if #list > 0 then tabs[#tabs + 1] = { name = tostring(tab.name), list = list } end
+  end
+  return tabs
+end
+
+-- "/scout abilities": what the character has learned, in chat. Abilities with their highest
+-- rank, tab by tab, then the skills (professions) with their level.
+function remind.abilityLines()
+  local tabs = remind.abilities(getSpellbook())
+  if #tabs == 0 then return nil end
+  local lines = {}
+  for _, tab in ipairs(tabs) do
+    lines[#lines + 1] = "|cffffd100" .. tab.name .. "|r: " .. table.concat(tab.list, ", ")
+  end
+  local known, skills = getSkills(), {}
+  table.sort(known, function(a, b)  -- highest first; the client lists them in no fixed order
+    local x, y = tonumber(a.rank) or 0, tonumber(b.rank) or 0
+    if x ~= y then return x > y end
+    return tostring(a.name) < tostring(b.name)
+  end)
+  for _, skill in ipairs(known) do
+    skills[#skills + 1] = tostring(skill.name) .. " " .. tostring(skill.rank) .. "/" .. tostring(skill.max)
+  end
+  if #skills > 0 then lines[#lines + 1] = "|cffffd100" .. T("Skills") .. "|r: " .. table.concat(skills, ", ") end
+  return lines
+end
+
+function remind.abilitiesCommand()
+  local lines = remind.abilityLines()
+  if not lines then
+    say(T("the spellbook is not loaded yet: try again in a moment."))
+    return
+  end
+  say(T("abilities you know, with the highest rank learned:"))
+  for _, line in ipairs(lines) do say(line) end
+end
+
+-- The same list for the TrailScout window (Tools page).
+function remind.abilitiesText()
+  local lines = remind.abilityLines()
+  if not lines then return T("the spellbook is not loaded yet: try again in a moment.") end
+  return T("abilities you know, with the highest rank learned:") .. "\n\n" .. table.concat(lines, "\n\n")
+end
+
 local function compactText(snap)
   local out = {}
   local function add(x) out[#out + 1] = x end
@@ -2580,6 +2686,19 @@ local function compactText(snap)
     local objs = {}
     for _, o in ipairs(q.objectives or {}) do objs[#objs + 1] = tostring(o.text) end
     add(string.format("Q%s %s%s %s", tostring(q.id), q.complete and "[OK] " or "", tostring(q.title), table.concat(objs, "; ")))
+  end
+  -- Abilities with their highest rank, when the question is about them: without the list an
+  -- assistant has to guess what a character of this level has trained.
+  local asked = type(snap.question) == "string" and snap.question:lower() or ""
+  for _, word in ipairs({ "abilit", "spell", "rotation", "rank", "habilidad", "hechizo", "rotaci", "rango" }) do
+    if asked:find(word, 1, true) then
+      local all = {}
+      for _, tab in ipairs(remind.abilities(snap.spellbook)) do
+        for _, entry in ipairs(tab.list) do all[#all + 1] = entry end
+      end
+      if #all > 0 then add(T("abilities (highest rank learned): ") .. table.concat(all, ", ")) end
+      break
+    end
   end
   -- Talents and perks: what is taken, and with a point to spend or for the talent question,
   -- every one that can take a point with the game's own description. A chat that cannot
@@ -4564,6 +4683,17 @@ function addonLoad.copy()
 end
 session.copyAddonLoad = addonLoad.copy
 
+-- The last report, one addon per line, for the TrailScout window (Tools page).
+function addonLoad.text()
+  local report = TrailScoutHistory and TrailScoutHistory.addonLoad
+  if type(report) ~= "table" or type(report.addons) ~= "table" then
+    return T("no addon load report yet: type /scout addons load.")
+  end
+  local lines = { (report.at or "") .. " " .. addonLoad.head(report), "" }
+  for i, row in ipairs(report.addons) do lines[#lines + 1] = i .. ". " .. addonLoad.line(row) end
+  return table.concat(lines, "\n")
+end
+
 function addonLoad.start()
   if addonLoad.running then
     say(T("already measuring, wait for the report."))
@@ -4586,6 +4716,8 @@ function addonLoad.start()
       addonLoad.running, addonLoad.watch = nil, nil
       if addonLoad.ticker then addonLoad.ticker:Cancel(); addonLoad.ticker = nil end
       say(tostring(err))
+    elseif session.onAddonLoad then
+      pcall(session.onAddonLoad)  -- the window shows the report if it is open on Tools
     end
   end)
 end
@@ -4619,6 +4751,7 @@ local HELP_LINES = {
   "/whereis <npc | object | party member>: finds it, with an arrow (TomTom) and a link to see it on the map. /whereis map opens the map again, /whereis off clears the arrow. Needs Questie.",
   "/scout <shift-clicked item>: NEED or GREED verdict against what you wear.",
   "/scout weights: show or set the stat weights used for loot advice and tooltips.",
+  "/scout abilities: lists what you have learned, each ability with its highest rank, and your skills with their level.",
   "/scout alerts [on|off]: warnings for bags, durability, talent points, and ammo and pet for hunters.",
   "/scout route [next|<n>|list|map <n>|clear]: walk the loaded route, one TomTom waypoint per stop; list prints every stop and map <n> opens the world map on one. /scout import <TSR1 line>: load the route an AI chat gave you.",
   "/scout share: sends the loaded route to your group; members with TrailScout take it with /scout share accept, everyone else sees the current stop in party chat.",
@@ -4785,7 +4918,13 @@ end
 
 local function showOptionsPage(name)
   if name == "route" and optionsFrame.refreshRoute then optionsFrame.refreshRoute() end
+  if name == "tools" and optionsFrame.showAbilities then optionsFrame.showAbilities() end
   for pageName, page in pairs(optionsFrame.pages) do page:SetShown(pageName == name) end
+  -- The tab of the page on show stays lit, so it is clear where you are.
+  for tabName, tab in pairs(optionsFrame.tabs or {}) do
+    tab.current = tabName == name
+    if tab.current then tab:LockHighlight() else tab:UnlockHighlight() end
+  end
   optionsFrame.page = name
 end
 
@@ -4856,22 +4995,43 @@ local function buildOptions()
     b:SetScript("OnClick", onClick)
     return b
   end
+  -- What a button does, shown when the mouse is over it.
+  local function tip(widget, text)
+    widget.tip = text
+    widget:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(text, 1, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    widget:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    return widget
+  end
 
   frame.pages = { start = CreateFrame("Frame", nil, frame), settings = CreateFrame("Frame", nil, frame),
-                  help = CreateFrame("Frame", nil, frame), route = CreateFrame("Frame", nil, frame) }
+                  help = CreateFrame("Frame", nil, frame), route = CreateFrame("Frame", nil, frame),
+                  tools = CreateFrame("Frame", nil, frame) }
   for _, page in pairs(frame.pages) do
     page:SetPoint("TOPLEFT", 16, -76)
     page:SetPoint("BOTTOMRIGHT", -16, 16)
   end
-  local startTab = button(frame, T("Start"), 110, function() showOptionsPage("start") end)
-  startTab:SetPoint("TOPLEFT", 16, -44)
-  local settingsTab = button(frame, T("Settings"), 110, function() showOptionsPage("settings") end)
-  settingsTab:SetPoint("LEFT", startTab, "RIGHT", 6, 0)
-  local helpTab = button(frame, T("Help"), 110, function() showOptionsPage("help") end)
-  helpTab:SetPoint("LEFT", settingsTab, "RIGHT", 6, 0)
-  local routeTab = button(frame, T("Route"), 110, function() showOptionsPage("route") end)
-  routeTab:SetPoint("LEFT", helpTab, "RIGHT", 6, 0)
-  frame.tabs = { start = startTab, settings = settingsTab, help = helpTab, route = routeTab }
+  -- Tabs in the order they are used: ask, follow the route, look things up, then settings.
+  local tabDefs = {
+    { "start", T("Start"), T("Ask an AI about your character, find an NPC, or paste a route.") },
+    { "route", T("Route"), T("The stops of the loaded route, with the plan's notes.") },
+    { "tools", T("Tools"), T("Your abilities, which addon slows the game, and group commands.") },
+    { "settings", T("Settings"), T("Switch each reminder on or off and set your stat weights.") },
+    { "help", T("Help"), T("Every feature explained, with its commands.") },
+  }
+  frame.tabs = {}
+  local previousTab
+  for _, def in ipairs(tabDefs) do
+    local name = def[1]
+    local tab = tip(button(frame, def[2], 110, function() showOptionsPage(name) end), def[3])
+    if previousTab then tab:SetPoint("LEFT", previousTab, "RIGHT", 6, 0) else tab:SetPoint("TOPLEFT", 16, -44) end
+    previousTab = tab
+    frame.tabs[name] = tab
+  end
 
   -- Start page: ask an AI without typing a command, and find things by name.
   local start = frame.pages.start
@@ -5025,10 +5185,16 @@ local function buildOptions()
     { "Clear route", function() routeCommand("clear") end },
     { "Check my addons", function() addonLoad.command() end },
   }
+  local actionTips = {
+    T("Opens a box with the summary of your character to paste into an AI chat. Same as /scout."),
+    T("Starts the loaded route at its first open stop. Same as /scout route."),
+    T("Takes the route's waypoints off the map. Same as /scout route clear."),
+    T("Lists the addons you have that do the same job twice, in chat. Same as /scout addons."),
+  }
   frame.actions = {}
   local previous
   for i, action in ipairs(actions) do
-    local b = button(page, T(action[1]), 137, action[2])
+    local b = tip(button(page, T(action[1]), 137, action[2]), actionTips[i])
     if previous then b:SetPoint("LEFT", previous, "RIGHT", 6, 0) else b:SetPoint("BOTTOMLEFT", 0, 4) end
     previous = b
     frame.actions[i] = b
@@ -5048,6 +5214,95 @@ local function buildOptions()
   frame.helpText:SetText(helpText())
   content:SetHeight((frame.helpText.GetStringHeight and frame.helpText:GetStringHeight() or 0) + 20)
   if scroll.SetScrollChild then scroll:SetScrollChild(content) end
+
+  -- Tools page: the commands that answer with a list, as buttons grouped by what they are
+  -- about. Every answer lands in the box below, which can be selected and copied.
+  local tools = frame.pages.tools
+  local toolsScroll = make("ScrollFrame", "TrailScoutToolsScroll", tools, "UIPanelScrollFrameTemplate")
+  toolsScroll:SetPoint("TOPLEFT", 0, -128)
+  toolsScroll:SetPoint("BOTTOMRIGHT", -26, 0)
+  local box = make("EditBox", nil, toolsScroll)
+  box:SetMultiLine(true)
+  box:SetAutoFocus(false)
+  box:SetMaxLetters(0)
+  box:SetFontObject("ChatFontNormal")
+  box:SetWidth(520)
+  box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  -- Read-only in practice: whatever is typed is undone, so a stray key cannot wipe the text.
+  box:SetScript("OnTextChanged", function(self, userInput)
+    if userInput and frame.toolsShown and self:GetText() ~= frame.toolsShown then
+      self:SetText(frame.toolsShown)
+      self:HighlightText()
+    end
+  end)
+  if toolsScroll.SetScrollChild then toolsScroll:SetScrollChild(box) end
+  frame.toolsBox = box
+  -- Colours and chat links are for the chat window; the box holds plain text to paste.
+  local function showTool(text)
+    text = tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")
+    frame.toolsShown = text
+    box:SetText(text)
+    box:SetCursorPosition(0)
+    box:ClearFocus()
+  end
+  -- Runs a command and shows what it said (it is printed in chat too, as always).
+  local function runTool(fn)
+    session.capture = {}
+    local ok, result = pcall(fn)
+    local lines = session.capture
+    session.capture = nil
+    if not ok then lines[#lines + 1] = tostring(result) end
+    showTool(type(result) == "string" and result or table.concat(lines, "\n\n"))
+  end
+  frame.showAbilities = function() showTool(remind.abilitiesText()) end
+  session.onAddonLoad = function()
+    if frame:IsShown() and frame.page == "tools" then showTool(addonLoad.text()) end
+  end
+  local toolGroups = {
+    { T("Your character"), {
+      { T("My abilities"), T("Every ability you know with its highest rank, and your professions with their level. Same as /scout abilities."),
+        function() return remind.abilitiesText() end },
+    } },
+    { T("Addons"), {
+      { T("Measure addon load"), T("Watches every addon for 30 seconds to find the one slowing the game. Keep playing; the report appears here. Same as /scout addons load."),
+        function() addonLoad.start() end },
+      { T("Last addon report"), T("The last measurement again, one addon per line."),
+        function() return addonLoad.text() end },
+      { T("Check my addons"), T("Lists the addons you have that do the same job twice. Same as /scout addons."),
+        function() addonLoad.command() end },
+    } },
+    { T("Group"), {
+      { T("Share route"), T("Sends the loaded route to your party. Same as /scout share."),
+        function() share.command("") end },
+      { T("Ready check"), T("Says in party chat what you are short of before a dungeon. Same as /scout ready."),
+        function() share.ready() end },
+      { T("Scout macro"), T("Writes a macro named Scout that targets and marks the mobs of your quests: drag it to a bar. Same as /scout macro."),
+        function() macro.command("") end },
+    } },
+  }
+  frame.toolButtons = {}
+  for rowIndex, group in ipairs(toolGroups) do
+    local label = tools:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    label:SetPoint("TOPLEFT", 0, -(rowIndex - 1) * 30 - 5)
+    label:SetText(group[1])
+    for column, tool in ipairs(group[2]) do
+      local run = tool[3]
+      local b = tip(button(tools, tool[1], 144, function() runTool(run) end), tool[2])
+      b:SetPoint("TOPLEFT", 118 + (column - 1) * 150, -(rowIndex - 1) * 30)
+      frame.toolButtons[#frame.toolButtons + 1] = b
+    end
+  end
+  local resultLabel = tools:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  resultLabel:SetPoint("TOPLEFT", 0, -103)
+  resultLabel:SetText(T("Result"))
+  frame.toolsSelect = tip(button(tools, T("Select all"), 144, function()
+    box:SetFocus()
+    box:HighlightText()
+  end), T("Selects the whole text: then press Ctrl+C to copy it and paste it anywhere."))
+  frame.toolsSelect:SetPoint("TOPLEFT", 118, -98)
+  local toolsHint = tools:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  toolsHint:SetPoint("LEFT", frame.toolsSelect, "RIGHT", 8, 0)
+  toolsHint:SetText(T("then Ctrl+C to copy"))
 
   -- Route page: every stop of the loaded route as a row. Clicking a stop opens the world map
   -- on it; "Go" makes it the current stop. The plan's notes sit under the list.
@@ -5329,6 +5584,10 @@ command = function(msg)
   local macroArg = lower:match("^macro%s*(.*)$")
   if macroArg then
     macro.command(macroArg)
+    return
+  end
+  if lower == "abilities" or lower == "habilidades" or lower == "spells" or lower == "hechizos" then
+    remind.abilitiesCommand()
     return
   end
   local weightsArg = lower:match("^weights%s*(.*)$") or lower:match("^pesos%s*(.*)$")

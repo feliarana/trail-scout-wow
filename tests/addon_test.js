@@ -192,7 +192,7 @@ test("/scout help lists the commands, in the client language", () => {
   withAddon(ONE_ITEM, LOGIN + `
     slash("help")
     assert(STUB.said("/scout weights") and STUB.said("/whereis") and STUB.said("Privacy:"))
-    assert(#STUB.chat == 15, "help should be fifteen lines for a class with weights, got " .. #STUB.chat)
+    assert(#STUB.chat == 16, "help should be sixteen lines for a class with weights, got " .. #STUB.chat)
     assert(STUB.said("/scout config"))
     assert(STUB.said("/scout route"))
     assert(STUB.said("Questie not installed or disabled, TomTom not installed or disabled"))
@@ -1287,7 +1287,7 @@ test("every string the addon shows has a Spanish translation, in neutral Latin A
   for (const m of questions.matchAll(new RegExp("local AI_STEPS = " + literal, "g"))) shown.add(m[1]);
   assert.ok(shown.size > 100, "expected to find the addon's strings, found " + shown.size);
   // Words that read the same in both languages need no entry.
-  const same = new Set(["Chat", "Tooltips"]);
+  const same = new Set(["Chat", "Tooltips", "Addons"]);
   const missing = [...shown].filter((text) => !keys.has(text) && !same.has(text));
   assert.deepStrictEqual(missing, [], "strings without a Spanish translation");
 
@@ -1852,6 +1852,138 @@ test("upkeep alerts: an event that never stops asks for one check every five sec
     local checks
     for _, row in ipairs(TrailScoutDB.selfCost.top) do if row.key == "alerts" then checks = row.n end end
     assert(checks and checks >= 11 and checks <= 15, "alert checks in a minute: " .. tostring(checks))
+  `);
+});
+
+// A spellbook as the Forever client serves it: one line per rank, passives flagged.
+const SPELLBOOK = `
+  local book = {
+    { name = "General", spells = { { "Attack", "" }, { "Dodge", "Passive", true } } },
+    { name = "Marksmanship", spells = { { "Arcane Shot", "Rank 1" }, { "Arcane Shot", "Rank 2" }, { "Arcane Shot", "Rank 5" },
+                                        { "Auto Shot", "" }, { "Serpent Sting", "Rank 4" }, { "Serpent Sting", "Rank 3" },
+                                        { "Aspect", "", nil, true } } },  -- a menu of spells: no spell id
+  }
+  local flat, lines = {}, {}
+  for _, tab in ipairs(book) do
+    lines[#lines + 1] = { name = tab.name, itemIndexOffset = #flat, numSpellBookItems = #tab.spells }
+    for _, spell in ipairs(tab.spells) do
+      flat[#flat + 1] = { name = spell[1], subName = spell[2], isPassive = spell[3], spellID = not spell[4] and 1000 + #flat or nil }
+    end
+  end
+  C_SpellBook = {
+    GetNumSpellBookSkillLines = function() return #lines end,
+    GetSpellBookSkillLineInfo = function(i) return lines[i] end,
+    GetSpellBookItemInfo = function(j) return flat[j] end,
+  }
+  function GetProfessions() return 1, 2 end
+  function GetProfessionInfo(i) if i == 1 then return "Skinning", nil, 252, 300 end return "Cooking", nil, 78, 150 end
+`;
+
+test("/scout abilities: each ability once with its highest rank, then the skills with their level", () => {
+  withAddon(ONE_ITEM + SPELLBOOK, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash("abilities")
+    assert(STUB.said("abilities you know, with the highest rank learned:"), "header")
+    assert(STUB.said("General|r: Attack"), "a tab with one ability; the passive is left out")
+    assert(not STUB.said("Dodge"), "passives are not abilities to press")
+    assert(STUB.said("Marksmanship|r: Arcane Shot 5, Auto Shot, Serpent Sting 4"), table.concat(STUB.chat, " / "))
+    assert(STUB.said("Skills|r: Skinning 252/300, Cooking 78/150"), table.concat(STUB.chat, " / "))
+    assert(#STUB.chat == 4, "four lines, got " .. #STUB.chat)
+
+    -- A question about abilities brings the list into the summary; any other does not.
+    slash("which abilities should I use?")
+    local text = TrailScoutCopyFrame.box.text
+    assert(text:find("abilities (highest rank learned): Attack, Arcane Shot 5, Auto Shot, Serpent Sting 4", 1, true), text)
+    slash("what do I sell?")
+    assert(not TrailScoutCopyFrame.box.text:find("highest rank learned", 1, true), "listed without being asked")
+  `);
+  withAddon(ONE_ITEM + SPELLBOOK + `STUB.locale = "esMX"`, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash("habilidades")
+    assert(STUB.said("habilidades que conoces, con el rango más alto aprendido:"), "Spanish header")
+    assert(STUB.said("Profesiones|r: Skinning 252/300"), "Spanish skills label")
+    slash("que rango tengo de cada hechizo")
+    assert(TrailScoutCopyFrame.box.text:find("habilidades (rango más alto aprendido): Attack", 1, true), "Spanish summary line")
+  `);
+  withAddon(ONE_ITEM, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash("abilities")
+    assert(STUB.said("the spellbook is not loaded yet"), "message with an empty spellbook")
+  `);
+});
+
+test("Tools page: every button answers in a box that can be selected and copied", () => {
+  withAddon(ONE_ITEM + SPELLBOOK + ADDON_API, LOGIN + `
+    login()
+    slash("config")
+    local frame = TrailScoutOptionsFrame
+    STUB.click(frame.tabs.tools)
+    assert(frame.pages.tools.shown and not frame.pages.settings.shown, "the Tools page did not open")
+    assert(frame.tabs.tools.current and not frame.tabs.start.current, "the current tab is marked")
+    -- Opening the page already shows what the character knows, as plain text to copy.
+    local box = frame.toolsBox
+    local text = box.text
+    assert(text:find("abilities you know, with the highest rank learned:", 1, true), "header: " .. tostring(text))
+    assert(text:find("Marksmanship: Arcane Shot 5, Auto Shot, Serpent Sting 4", 1, true), text)
+    assert(text:find("Skills: Skinning 252/300, Cooking 78/150", 1, true), "skills in the window")
+    assert(not text:find("|c", 1, true) and not text:find("|r", 1, true), "colour codes left in the text to copy")
+
+    -- A key typed over the selection does not wipe it.
+    STUB.click(frame.toolsSelect)
+    box.text = "w"
+    box.scripts.OnTextChanged(box, true)
+    assert(box.text == text, "the result must come back")
+
+    local byText = {}
+    for _, b in ipairs(frame.toolButtons) do
+      byText[b.text] = b
+      assert(type(b.tip) == "string" and #b.tip > 20, "every button says what it does: " .. tostring(b.text))
+    end
+    assert(#frame.toolButtons == 7, "buttons: " .. #frame.toolButtons)
+    STUB.click(byText["Last addon report"])
+    assert(box.text == "no addon load report yet: type /scout addons load.", box.text)
+    STUB.click(byText["Measure addon load"])
+    assert(box.text:find("measuring addon load for 30 seconds", 1, true), box.text)
+    STUB.addonMem.Details = 10240 + 600
+    STUB.advance(31)
+    -- The report shows up by itself when the measurement ends, one addon per line.
+    text = box.text
+    assert(text:find("addon load over 30 s: 2 addons", 1, true) and text:find("1. Details: 10.6 MB, 20.0 KB/s", 1, true), text)
+    assert(text:find(string.char(10) .. "2. TomTom", 1, true), "one addon per line")
+    -- A command that used to answer only in chat is shown here too (and still printed).
+    STUB.clearChat()
+    STUB.click(byText["Check my addons"])
+    assert(box.text:find("2 addons loaded (of 2 installed).", 1, true), box.text)
+    assert(STUB.said("2 addons loaded (of 2 installed)."), "still printed in chat")
+    STUB.click(byText["My abilities"])
+    assert(box.text:find("Arcane Shot 5", 1, true), "back to the abilities")
+    -- Nothing is collected once the button is done.
+    STUB.clearChat()
+    slash("addons")
+    assert(box.text:find("Arcane Shot 5", 1, true), "a later command must not change the box")
+
+    -- Tabs in the order they are used, each with a line of help; the settings buttons too.
+    for _, name in ipairs({ "start", "route", "tools", "settings", "help" }) do
+      assert(type(frame.tabs[name].tip) == "string", "tab without help: " .. name)
+    end
+    assert(frame.tabs.start.point[1] == "TOPLEFT" and frame.tabs.route.point[2] == frame.tabs.start
+      and frame.tabs.tools.point[2] == frame.tabs.route and frame.tabs.help.point[2] == frame.tabs.settings, "tab order")
+    assert(frame.actions[1].tip and frame.actions[4].tip, "settings buttons say what they do")
+    STUB.click(frame.tabs.help)
+    assert(frame.tabs.help.current and not frame.tabs.tools.current)
+  `);
+  withAddon(ONE_ITEM + SPELLBOOK + `STUB.locale = "esMX"`, LOGIN + `
+    login()
+    slash("config")
+    local frame = TrailScoutOptionsFrame
+    assert(frame.tabs.tools.text == "Herramientas" and frame.toolButtons[1].text == "Mis habilidades")
+    assert(frame.toolButtons[1].tip:find("Igual que /scout abilities", 1, true), "Spanish tooltip")
+    assert(frame.toolsSelect.text == "Seleccionar todo")
+    STUB.click(frame.tabs.tools)
+    assert(frame.toolsBox.text:find("habilidades que conoces", 1, true), "Spanish text in the window")
   `);
 });
 

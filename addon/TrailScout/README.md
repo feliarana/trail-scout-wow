@@ -64,6 +64,7 @@ required dependency would stop TrailScout from loading at all without them.
 |---|---|
 | `/scout [question]` (older aliases `/wow`, `/feli`) | Builds the snapshot now and opens a copy box with a one-line summary to paste into a chat. The optional question is stored in the snapshot. Type `/reload` afterwards to write the full snapshot to disk. |
 | `/scout addons` | Lists loaded addons that do the same job (bags, damage meters, action bars, quest auto-accept, map coordinates, fast loot, vendor prices…). Leatrix Plus and ElvUI only clash if the matching option is on. |
+| `/scout abilities` | Prints each known ability once with the highest rank learned, per spellbook tab (passives left out), then the skills with their level. Asking `/scout` about abilities, spells or ranks adds the list to the summary. |
 | `/scout addons load` | Watches every loaded addon for 30 seconds, reading its memory each second, and ranks them by cost: memory, memory allocated per second (the rises only, so a garbage collection does not hide it), and CPU time when the `scriptProfile` CVar is on (`/console scriptProfile 1`, then `/reload`; turn it off afterwards, measuring slows the game) or the client has `C_AddOnProfiler`. Prints the top 8 and a **[Copy the report]** link; the link, or `/scout addons copy`, opens the copy box with the full report (the last one is kept across sessions). |
 | `/scout alerts` | Shows the upkeep alert thresholds and runs a check now. |
 | `/scout alerts off` / `/scout alerts on` | Mutes or re-enables upkeep alerts (saved per character). |
@@ -79,6 +80,7 @@ required dependency would stop TrailScout from loading at all without them.
 | `/scout macro` | Writes a character macro named **Scout** that targets the mobs of your open quests: one `/tar` line per quest mob near you (the nearest wins), then a skull mark, a ping and the attack (plus the pet's for hunters and warlocks). Drag it from `/macro` to a bar once; it is rewritten by itself as quests and position change, never in combat. Questie places the mobs and knows who drops a quest item; without it, or for a quest it has no data for, the names come from the kill objectives in the log. |
 | `/scout macro noattack` / `attack` / `off` | Only target and mark, attack again, or stop updating the macro. |
 | `/scout help` (or `?`, `ayuda`) | What the addon does and every command. |
+| Tools page of the window (`/scout config`, Tools) | Buttons grouped under Your character, Addons and Group: My abilities, Measure addon load, Last addon report, Check my addons, Share route, Ready check, Scout macro. What each one answers is shown in a box that can be selected and copied (Select all, then Ctrl+C), and printed in chat as always. Hovering a tab or a button says what it does. |
 | `/scout config` (or `options`, `settings`, `opciones`) | Opens the settings window; `/scout guide` opens it on the Help page. |
 | `/scout weights` | Shows the stat weights in use and the stats you can set. |
 | `/scout weights agi=2.3 sta=0.7 …` | Sets your own stat weights for this character (merged over the ones in use). `/scout weights reset` goes back to the class default. |

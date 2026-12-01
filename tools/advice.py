@@ -5,6 +5,8 @@ Pure functions that return lines of text, used by analyze.py. Everything comes f
 client reported; rules taken from Classic are labelled as such.
 """
 
+import re
+
 # Recipe difficulty as the client reports it (relativeDifficulty), best skill-up first.
 DIFFICULTY = {"0": "orange", "1": "yellow", "2": "green", "3": "gray",
               "optimal": "orange", "medium": "yellow", "easy": "green", "trivial": "gray"}
@@ -248,6 +250,34 @@ def ability_use_lines(snap):
         lines.append("  known, on no bar, never used: " + ", ".join(never_off))
     if not fights and not used:
         lines.append("  nothing counted yet: play a few fights, then /reload")
+    return lines
+
+
+# --- Abilities learned (snapshot "spellbook": one line per rank) ----------------------------
+
+def ability_rank_lines(snap):
+    """Each ability once with the highest rank learned, per spellbook tab; passives apart."""
+    lines = []
+    book = snap.get("spellbook") or []
+    # A menu that opens other spells ("Aspect") has no spell id where the client gives ids.
+    has_ids = any(spell.get("id") for tab in book for spell in tab.get("spells") or [])
+    for tab in book:
+        best, passives = {}, []
+        for spell in tab.get("spells") or []:
+            name = spell.get("name")
+            if not name or (has_ids and not spell.get("id")):
+                continue
+            if spell.get("passive"):
+                if name not in passives:
+                    passives.append(name)
+                continue
+            match = re.search(r"\d+", str(spell.get("rank") or ""))
+            best[name] = max(best.get(name, 0), int(match.group()) if match else 0)
+        if best:
+            shown = ", ".join(f"{name} {rank}" if rank else name for name, rank in best.items())
+            lines.append(f"{tab.get('name')}: {shown}")
+        if passives:
+            lines.append(f"  passive: {', '.join(passives)}")
     return lines
 
 
