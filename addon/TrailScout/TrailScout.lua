@@ -3322,7 +3322,11 @@ local function routeGoTo(index)
   history().routeState = { id = route.createdAt, index = index }
   -- With Shortest Path leading, TomTom only keeps the pin: two arrows would disagree.
   local guided = remind.pathGuide(route.points[index])
-  remind.pathOwed = not guided and remind.pathApi() and remind.PATH_TRIES or nil
+  local owed = not guided and remind.pathApi() and remind.PATH_TRIES or nil
+  -- Refused (it takes no stop in combat): end the journey to the stop before, or its path and
+  -- arrow keep leading there while the route has moved on. TomTom's arrow fills in.
+  if owed then remind.pathCancel() end
+  remind.pathOwed = owed
   routeAddWaypoint(index, not guided)
   say(string.format(T("next stop: %s (%d of %d)"), route.points[index].label, index, #route.points))
   if remind.onRoute then pcall(remind.onRoute) end
@@ -3337,7 +3341,8 @@ local function routeTick()
     if remind.pathGuide(point) then
       remind.pathOwed = nil
       routeAddWaypoint(routeIndex, false)
-    else
+    elseif not (InCombatLockdown and InCombatLockdown()) then
+      -- A fight can outlast any count: the tries only run out once it is over.
       remind.pathOwed = remind.pathOwed > 1 and remind.pathOwed - 1 or nil
     end
   end
