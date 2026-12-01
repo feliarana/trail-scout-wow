@@ -55,7 +55,7 @@ class VendorTargetTest(unittest.TestCase):
         stops, finishable = map_route.objective_stops(Q, QUEST, {}, 267)
         self.assertTrue(finishable)
         self.assertEqual([(s["label"], s["kind"]) for s in stops],
-                         [("Turtle Meat", "loot"), ("Buy Soothing Spices (Derak Nightfall)", "buy")])
+                         [("Turtle Meat", "loot"), ("Comprar Soothing Spices (Derak Nightfall)", "buy")])
 
 
 if __name__ == "__main__":

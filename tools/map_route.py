@@ -4,6 +4,12 @@ Usage: map_route.py [--char NAME] [options] [STOP ...]
 
 STOP is one of:
   ZONE:X,Y[=label]   a waypoint (ZONE is a zone ID or partial English/esMX name)
+                     start the label with "task:" when there is something to do there
+                     (buy, train, turn in): the addon then waits for "/scout route next"
+                     instead of moving on as soon as the player arrives; better, tie it
+                     to logged quests with "quest:ID[,ID]:" (done once they are complete)
+                     or "turnin:ID[,ID]:" (done once turned in): the addon then ticks the
+                     stop off by itself and skips it after a /reload
   QUESTID            the unfinished objectives of that quest and its turn-in
   turnin:QUESTID     only the turn-in of that quest
 With no STOP, the route covers the whole of --zone and follows quest chains:
@@ -25,6 +31,11 @@ Options:
   --loop          mark the route as a circuit
   --layer NAME    map layer to replace (default: route)
   --title TEXT    layer title (default: built from the zone)
+  --note TEXT     with --addon: a line the addon prints with the route, such as what to buy
+                  and how many ("Auction house: 1 Lesser Troll's Blood Elixir"). Repeatable
+  --talent NAME   with --addon: the talent the next point goes into, named as the game
+                  client shows it. Repeat it in order; the unspent-point alert names the
+                  first one that can still take a point
   --clear         remove the layer instead of setting it
   --tomtom        print TomTom "/way" lines instead of a map layer
   --out FILE      append the map command to FILE (default: $WOW_AI_MAP_FILE, else stdout)
@@ -68,15 +79,35 @@ def ui_map_of(Q, zone):
     return candidates[0] if candidates else None
 
 
+# The words this script puts around the names. The names already follow the client's language
+# (common.client_name); these do too, so nothing the player reads in game is left in English.
+WORDS_ES = {"Buy": "Comprar", "accept from": "aceptar de", "elite": "élite", "more": "más", "Route": "Ruta"}
+
+
+def word(text):
+    """`text` in the client's language."""
+    return WORDS_ES[text] if common.SPANISH_CLIENT else text
+
+
 def short_name(label):
     """Client-language half of an "English / esMX" label, to keep pin labels short."""
     return common.client_name(label)
 
 
-def stop(zone, point, label, kind, phase):
-    """phase 0 = do on the way (objectives, waypoints), 1 = turn-ins, visited last."""
+def stop(zone, point, label, kind, phase, done=()):
+    """phase 0 = do on the way (objectives, waypoints), 1 = turn-ins, visited last.
+    `done` lists (questID, state) rules the addon checks against the quest log to tick the
+    stop off by itself: "complete", "gone" (turned in) or "have" (accepted)."""
     return {"zone": zone, "x": round(point[0], 1), "y": round(point[1], 1), "label": label,
-            "kind": kind, "phase": phase}
+            "kind": kind, "phase": phase, "done": list(done)}
+
+
+def mark_done(stops, quest_id, state):
+    """Tie stops to a quest the character holds, so the addon can tell when they are done.
+    Only for logged quests: for a quest not accepted yet, "not in the log" proves nothing."""
+    for s in stops:
+        s["done"] = [(quest_id, state)]
+    return stops
 
 
 def objective_stops(Q, q, log_quest, zone):
@@ -99,11 +130,11 @@ def objective_stops(Q, q, log_quest, zone):
         # Say so when every source is elite: that stop usually needs a group.
         npcs = [src for src in target["sources"] if src["kind"] == "npc"]
         if npcs and all(src.get("elite") for src in npcs):
-            name += " (elite)"
+            name += f" ({word('elite')})"
         if target.get("bought"):
             # A vendor is one spot, not a spawn area: name who sells it.
             seller, centre = vendors_in(Q, target, zone)[0]
-            stops.append(stop(zone, centre, f"Buy {name} ({short_name(seller)})", "buy", 0))
+            stops.append(stop(zone, centre, f"{word('Buy')} {name} ({short_name(seller)})", "buy", 0))
             continue
         stops.append(stop(zone, centre, name, PIN_KINDS[target["kind"]], 0))
     return stops, finishable
@@ -139,8 +170,12 @@ def quest_stops(Q, snap, qid, zone, near, turnin_only=False, strict=False):
     if not turnin_only and not log_quest.get("complete"):
         stops, finishable = objective_stops(Q, q, log_quest, zone)
     if strict and not finishable:
-        return stops
-    return stops + turnin_stops(Q, q, zone, near)
+        return mark_done(stops, qid, "complete") if log_quest else stops
+    turnin = turnin_stops(Q, q, zone, near)
+    if log_quest:
+        mark_done(stops, qid, "complete")
+        mark_done(turnin, qid, "gone")
+    return stops + turnin
 
 
 # -- chains: quests to pick up on the way and what turning one in unlocks ---------------
@@ -175,7 +210,8 @@ def start_stop(Q, q, zone, near):
                 best = (d, point, short_name(namer(Q, eid)))
     if not best:
         return None
-    return stop(zone, best[1], f"accept from {best[2]}: {short_name(quest_name(Q, q['id']))}", "quest", 0)
+    return stop(zone, best[1], f"{word('accept from')} {best[2]}: {short_name(quest_name(Q, q['id']))}", "quest", 0,
+                done=[(q["id"], "have")])
 
 
 def takeable(Q, q, level, done, in_log, min_pct):
@@ -243,10 +279,11 @@ def chain_plan(Q, snap, zone, near, chains=True, accept_new=True, skip=()):
             continue
         q = dict(Q["quests"][lq["id"]], id=lq["id"])
         objectives, finishable = ([], True) if lq.get("complete") else objective_stops(Q, q, lq, zone)
-        _tag(objectives, "objective", q["id"])
+        _tag(mark_done(objectives, q["id"], "complete"), "objective", q["id"])
         stops += objectives
         if finishable:
-            stops += _tag(turnin_stops(Q, q, zone, near), "turnin", q["id"], [o["key"] for o in objectives])
+            turnin = mark_done(turnin_stops(Q, q, zone, near), q["id"], "gone")
+            stops += _tag(turnin, "turnin", q["id"], [o["key"] for o in objectives])
 
     planned = set(in_log) | skip
     if chains:
@@ -328,7 +365,28 @@ def parse_stop(Q, snap, arg, zone, near):
         x, y = (float(v) for v in xy.split(","))
     except ValueError:
         sys.exit(f"Invalid coordinates in stop: {arg}")
-    return [stop(resolve_zone(Q, zone_token), (x, y), label or f"{x:g}, {y:g}", "poi", 0)]
+    # "task:" marks a stop with something to do there (buy, train, turn in): the addon waits
+    # for "/scout route next" instead of moving on as soon as the player arrives.
+    # "quest:ID[,ID]:" and "turnin:ID[,ID]:" are tasks tied to logged quests: the addon ticks
+    # the stop off by itself once those quests are complete (quest) or turned in (turnin).
+    kind, done = "poi", []
+    prefix, _, rest = label.partition(":")
+    if prefix.lower() == "task":
+        kind, label = "task", rest.strip()
+    elif prefix.lower() in ("quest", "turnin"):
+        ids, _, text = rest.partition(":")
+        logged = {lq.get("id") for lq in snap.get("quests") or []}
+        try:
+            quest_ids = [int(i) for i in ids.split(",")]
+        except ValueError:
+            sys.exit(f"Invalid quest ids in stop (use {prefix}:ID[,ID]:label): {arg}")
+        missing = [i for i in quest_ids if i not in logged]
+        if missing:
+            sys.exit(f"Stop names quests that are not in the quest log: {missing} ({arg})")
+        state = "complete" if prefix.lower() == "quest" else "gone"
+        kind = "task" if state == "complete" else "turnin"
+        done, label = [(i, state) for i in quest_ids], text.strip()
+    return [stop(resolve_zone(Q, zone_token), (x, y), label or f"{x:g}, {y:g}", kind, 0, done)]
 
 
 def order_stops(stops, start, start_zone):
@@ -361,13 +419,16 @@ def merge_stops(stops):
                 prev["parts"].append(s["label"])
             if s["kind"] == "turnin":
                 prev["kind"] = "turnin"
+            # The merged stop is done only when every part is; one untracked part means the
+            # player has to say so.
+            prev["done"] = prev.get("done", []) + s["done"] if prev.get("done") and s.get("done") else []
         else:
             merged.append(dict(s, parts=[s["label"]]))
     for m in merged:
         # Name two parts when they fit, else one; the rest is a count (the console lists all).
         shown = 2 if len(" + ".join(m["parts"][:2])) <= MAX_LABEL - 20 else 1
         extra = len(m["parts"]) - shown
-        m["label"] = " + ".join(m["parts"][:shown]) + (f" (+{extra} more)" if extra > 0 else "")
+        m["label"] = " + ".join(m["parts"][:shown]) + (f" (+{extra} {word('more')})" if extra > 0 else "")
     return merged
 
 
@@ -386,7 +447,10 @@ def to_command(Q, stops, layer, title, loop):
         label = f"{i}. {s['label']}"
         if len(label) > MAX_LABEL:
             label = label[:MAX_LABEL - 1] + "…"
-        points.append({"m": ui, "x": s["x"], "y": s["y"], "label": label, "kind": s["kind"]})
+        point = {"m": ui, "x": s["x"], "y": s["y"], "label": label, "kind": s["kind"]}
+        if s.get("done"):
+            point["done"] = [list(rule) for rule in s["done"]]
+        points.append(point)
     return {"op": "set", "layer": layer, "title": title, "ordered": True, "loop": bool(loop), "points": points}
 
 
@@ -422,9 +486,18 @@ def to_lua(command, created_at):
              f"  loop = {'true' if command.get('loop') else 'false'},",
              "  points = {"]
     for p in command["points"]:
+        done = ""
+        if p.get("done"):
+            rules = ", ".join(f"{{ {int(q)}, {lua_string(state)} }}" for q, state in p["done"])
+            done = f", done = {{ {rules} }}"
         lines.append(f"    {{ m = {int(p['m'])}, x = {p['x']:g}, y = {p['y']:g}, "
-                     f"label = {lua_string(p['label'])}, kind = {lua_string(p['kind'])} }},")
-    lines += ["  },", "}"]
+                     f"label = {lua_string(p['label'])}, kind = {lua_string(p['kind'])}{done} }},")
+    lines.append("  },")
+    # Plan extras shown by the addon: shopping and upkeep notes, and the talents to take next.
+    for key in ("notes", "talents"):
+        if command.get(key):
+            lines.append(f"  {key} = {{ " + ", ".join(lua_string(v) for v in command[key]) + " },")
+    lines.append("}")
     return "\n".join(lines) + "\n"
 
 
@@ -442,6 +515,14 @@ def write_addon_route(command):
 def to_tomtom(command):
     """TomTom waypoint lines, one per stop ("#<uiMapID>" selects the map)."""
     return [f"/way #{p['m']} {p['x']:g} {p['y']:g} {p['label']}" for p in command["points"]]
+
+
+def take_all(args, name):
+    """Every value of an option that can be given more than once."""
+    values = []
+    while name in args:
+        values.append(take_option(args, name))
+    return values
 
 
 def take_option(args, name, has_value=True):
@@ -475,6 +556,8 @@ def main():
     no_chains = take_option(args, "--no-chains", False)
     no_accept = take_option(args, "--no-accept", False)
     skip_arg = take_option(args, "--skip")
+    notes = take_all(args, "--note")
+    talents = take_all(args, "--talent")
     try:
         skip = {int(v) for v in (skip_arg or "").split(",") if v.strip()}
     except ValueError:
@@ -514,7 +597,7 @@ def main():
         stops = merge_stops(stops)
         if len(stops) > MAX_POINTS:
             sys.exit(f"{len(stops)} stops is too many for one route (max {MAX_POINTS}): pick quests or a zone")
-        command = to_command(Q, stops, layer, title or f"Route: {short_name(zone_name(Q, zone))}", loop)
+        command = to_command(Q, stops, layer, title or f"{word('Route')}: {short_name(zone_name(Q, zone))}", loop)
 
     if tomtom:
         if clear:
@@ -522,12 +605,17 @@ def main():
         print("\n".join(to_tomtom(command)))
         return
     if addon:
+        if not clear:
+            command = dict(command, notes=notes, talents=talents)
         path, existed = write_addon_route(None if clear else command)
         if clear:
             print(f"Route emptied -> {path}\n/reload in game to apply.")
         else:
             print(f"Route with {len(command['points'])} stops -> {path}")
             print("\n".join(describe(stops)))
+            for label, values in (("note", notes), ("talent", talents)):
+                for value in values:
+                    print(f"  {label}: {value}")
             print("In game: /reload, then /scout route (needs TomTom). /scout route next moves on.")
         if not existed:
             print("Route.lua did not exist before: restart the game once so the client picks it up.")

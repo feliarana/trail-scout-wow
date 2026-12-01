@@ -3,6 +3,60 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## TrailScout 1.12.0
+
+- `/scout addons load` measures for 30 seconds what every loaded addon costs: memory, how much
+  it allocates, and CPU time when the client measures it (`/console scriptProfile 1` and a
+  `/reload`). The costliest are printed first, and a **[Copy the report]** link in chat (or
+  `/scout addons copy`) opens the whole report in the copy box, to paste to whoever is helping
+  find the addon that slows the game. `tools/analyze.py` prints the last report.
+- The copy box keeps its text: a key pressed by accident no longer replaces the summary.
+- TrailScout is much lighter on memory (it allocated some 300 KB per second on a hunter with
+  a nearly full quest log). The upkeep check ran about once a second, set off by the pet's
+  happiness, and read the whole quest log each time: now at most once every 5 seconds, and
+  the quest log only when its warning is due. The Scout macro and the route's quest stops
+  are only worked out again when the quest log changed or you moved. Ability counting
+  listens to your casts and your pet's only.
+- The snapshot records what the addon itself costs: memory by event and timer (`selfCost`)
+  and per snapshot section (`buildCost`). `tools/analyze.py` prints both.
+- Ability use is counted: every cast of the player and the pet that goes off, by name, next to
+  the number of fights. `tools/analyze.py` ranks them and names the known abilities that were
+  never used, on a bar or off it.
+- Recipes are saved with what they take and make (open the profession window once), and
+  `tools/analyze.py` costs each one: materials at auction prices against what the result
+  sells for after the cut, best profit first.
+- A quest share that fails for a missing earlier quest now says what is missing: the sharer
+  sees the quest before it and where the chain begins, and a party member with TrailScout
+  gets the earlier quests they still need, with the NPC, zone and coordinates where each
+  starts.
+- `tools/inventory.py` reads Auctionator's price database again: big databases are now saved
+  as a list of chunks per realm, which showed as "0 prices, latest scan never".
+- Route stops know their quest: a stop is ticked off by itself once its quest is complete or
+  turned in, and a `/reload` skips what the quest log says is done instead of sending the
+  player back. `tools/map_route.py` ties quest stops automatically and takes
+  `ZONE:X,Y=quest:ID:label` and `ZONE:X,Y=turnin:ID:label` for hand-written ones.
+- The `/scout` copy box summary is in the client's language too (Spanish on a Spanish client);
+  the `FX1` marker and the `Q<id>` quest tags are unchanged.
+- Routes written by `tools/map_route.py` are in the client's language throughout: the words
+  around the names (buy, accept from, elite, more, the title) are Spanish on a Spanish client.
+- The snapshot keeps what the hunter's pet knows (each ability with its rank) and its unspent
+  training points; `tools/analyze.py` prints them under the pet.
+- A route written with `tools/map_route.py --addon` can carry the rest of the plan:
+  `--note TEXT` lines (what to buy and how many) are printed with `/scout route`, and
+  `--talent NAME` makes the unspent talent point alert name the talent to take.
+- `/scout route list` prints every stop with the current one marked, and
+  `/scout route map <n>` opens the world map on any stop, passed ones included.
+- The TrailScout window has a Route page: every stop as a row (click to open the world map
+  on it, Go to make it the current stop), the plan's notes, and Follow, Next and Clear buttons.
+- `tools/map_route.py`: a waypoint labelled `task:...` waits for `/scout route next` instead
+  of being ticked off on arrival.
+- A route written by the tools starts by itself after the `/reload`. TomTom no longer drops a
+  stop on arrival and sends the arrow to the nearest other stop.
+- Deaths with no enemy around are reported as a fall or other damage from the world, with
+  the kind of damage when the game's death recap names it.
+- The trainer window is read again once the client has filled it (the list was saved empty).
+- `tools/analyze.py` no longer lists a wand as an upgrade for a class that cannot use one.
+
 ## TrailScout 1.11.0
 
 - `/scout macro` writes a macro named Scout that targets the mobs of your open quests near you, marks the one it finds with a skull, pings it and attacks. Drag it to a bar once: it rewrites itself as your quests and position change, never in combat. `/scout macro noattack` only targets and marks.

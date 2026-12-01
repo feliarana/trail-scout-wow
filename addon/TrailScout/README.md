@@ -64,14 +64,18 @@ required dependency would stop TrailScout from loading at all without them.
 |---|---|
 | `/scout [question]` (older aliases `/wow`, `/feli`) | Builds the snapshot now and opens a copy box with a one-line summary to paste into a chat. The optional question is stored in the snapshot. Type `/reload` afterwards to write the full snapshot to disk. |
 | `/scout addons` | Lists loaded addons that do the same job (bags, damage meters, action bars, quest auto-accept, map coordinates, fast loot, vendor prices…). Leatrix Plus and ElvUI only clash if the matching option is on. |
+| `/scout addons load` | Watches every loaded addon for 30 seconds, reading its memory each second, and ranks them by cost: memory, memory allocated per second (the rises only, so a garbage collection does not hide it), and CPU time when the `scriptProfile` CVar is on (`/console scriptProfile 1`, then `/reload`; turn it off afterwards, measuring slows the game) or the client has `C_AddOnProfiler`. Prints the top 8 and a **[Copy the report]** link; the link, or `/scout addons copy`, opens the copy box with the full report (the last one is kept across sessions). |
 | `/scout alerts` | Shows the upkeep alert thresholds and runs a check now. |
 | `/scout alerts off` / `/scout alerts on` | Mutes or re-enables upkeep alerts (saved per character). |
 | `/scout <shift-clicked item link>` | Instant NEED / GREED verdict for that item against what is equipped. |
 | `/scout route` (or `ruta`) | Walks the loaded route (imported from an AI chat, or written by `tools/map_route.py --addon`): one TomTom waypoint per stop, arrow on the current one. Carries on from the saved stop after a `/reload`. |
 | `/scout import <TSR1 line>` | Loads the route line an AI chat answered with and starts it. Same as the box on the window's Start page; `/scout TSR1; …` works too. |
 | `/scout route next` / `/scout route <n>` / `/scout route clear` | Move to the next stop, jump to stop n, or remove the route's waypoints. |
+| `/scout route list` / `/scout route map <n>` | Print every stop with the current one marked (and the plan's notes), or open the world map on stop n (the current one without a number). |
+| Route page of the window (`/scout config`, Route) | The same list as rows: click a stop to open the world map on it, Go to make it the current stop; Follow, Next and Clear buttons. |
 | `/scout share` (or `compartir`) | Sends the loaded route to your party or raid. Members with TrailScout get every stop as addon messages and take it with `/scout share accept` (it becomes their loaded route and starts); everyone else reads the current stop, with zone and coordinates, in party chat. `/scout share quiet` skips the chat line. Addon messages do not travel inside dungeons and raids: share before going in. |
 | `/scout ready` (or `listo`) | Before a dungeon: one line with what you are short of (gear durability, free bag slots, ammo or class supplies, drinks, bandages; `(!)` marks what is low), said in party chat. Party members with TrailScout answer with their own line through addon messages, shown only to you. `/scout ready quiet` keeps yours out of chat. |
+| Sharing a quest (no command) | When the game says a party member "has not completed all of the prerequisite quests", you see the quest right before it and where the chain begins (Questie). If that member has TrailScout, their addon checks their own completed quests and log, prints which earlier quests they still need with the NPC, zone and coordinates where each starts, and answers you with one line. Needs Questie on both sides. |
 | `/scout macro` | Writes a character macro named **Scout** that targets the mobs of your open quests: one `/tar` line per quest mob near you (the nearest wins), then a skull mark, a ping and the attack (plus the pet's for hunters and warlocks). Drag it from `/macro` to a bar once; it is rewritten by itself as quests and position change, never in combat. Questie places the mobs and knows who drops a quest item; without it, or for a quest it has no data for, the names come from the kill objectives in the log. |
 | `/scout macro noattack` / `attack` / `off` | Only target and mark, attack again, or stop updating the macro. |
 | `/scout help` (or `?`, `ayuda`) | What the addon does and every command. |
@@ -191,11 +195,12 @@ is stored under `errors`.
 | `questLog` | Quests in the log (`count`) and the log cap (`max`, absent when the client does not report it) |
 | `pace` | XP pacing: session start, seconds and XP, `xpPerHour` for the session and `recentXPPerHour` over about the last hour. A session survives `/reload` and ends after 30 minutes without a snapshot; rates appear after 5 minutes |
 | `equipment`, `bags` | Equipped items and bag contents, with stats |
-| `skills`, `recipes` | Professions and the recipes seen in each profession window, each recipe filed under the profession it belongs to |
+| `skills`, `recipes` | Professions and the recipes seen in each profession window, each recipe filed under the profession it belongs to, with what it makes (`makes`, `count`) and its `reagents` (item id, name, amount) when the client gives them |
+| `casts` | Ability use since the date in `since`: `fights` (times combat started) and, for `player` and `pet`, every spell that went off by name with its count (`n`), spell id and last use (`at`). A known ability missing here was never used |
 | `talents`, `unspentTalentPoints` | Full talent trees (trait system, classic API as fallback). Trait nodes carry `desc` (the game's description), `open` (prerequisites met) and `canBuy` (a point can be spent on it now) |
 | `traitSystems`, `traitApi` | Every other trait system the client exposes, such as the Legacy perk trees, in the same shape as `talents`. While none is found, `traitApi` lists the client's trait-related API names so the gap can be diagnosed |
 | `spellbook`, `actionBars` | Known spells with rank, and what sits in each action slot |
-| `pet` | Name, family, level, XP, happiness (1 unhappy, 2 content, 3 happy) with its damage percentage, loyalty and the food types it eats |
+| `pet` | Name, family, level, XP, happiness (1 unhappy, 2 content, 3 happy) with its damage percentage, loyalty, the food types it eats, the abilities it knows with their rank (`abilities`) and its unspent training points (`trainingPoints`) |
 | `hearth` | Hearthstone bind location and cooldown left |
 | `mapSizes` | Width and height in yards of every zone map the client knows, so the offline tools can turn map percent into walking time |
 | `upkeep` | Free bag slots and durability |
@@ -204,6 +209,9 @@ is stored under `errors`.
 | `lastQuestWindow`, `lastTrainer`, `lastMerchant` | Last quest reward window, trainer and vendor opened, with items and costs |
 | `lastRolls` | Last 10 loot roll verdicts |
 | `addons` | Loaded addon names, installed count and overlapping groups |
+| `selfCost` | Memory TrailScout allocated this session, booked by event name and timer: `seconds`, `kbPerSecond` and the 12 heaviest (`key`, `kb`, `n` calls) |
+| `buildCost` | What building this snapshot cost: `kb` allocated and `ms` spent, the 8 heaviest sections (`top`) and the KB of the last Scout macro refresh (`macro`) |
+| `addonLoad` | The last `/scout addons load` report: when, frame rate, latency, total addon memory and the 40 costliest addons (`mem` in KB, `grow` in KB allocated per second, `cpu` in ms per second, `frame` and `peak` in ms) |
 | `apiDiagnostics` | Which APIs exist on the client; only collected while talents or skills come back empty |
 | `errors` | Error message per failed section |
 
@@ -314,13 +322,14 @@ with objectives, the talents and perks you have taken, bags and equipment. With 
 legacy point to spend, or when the question is the talent one, it also lists every talent that
 can take a point with the game's own description. The box is one line wide, so it only shows the start of the text; a line above it
 says what it is and how long. The text is already selected: press Ctrl+C to copy it (the box
-closes) or Esc to close it. The summary is always
-in English, whatever the client language, since it is meant for an AI chat.
+closes) or Esc to close it. The summary follows
+the client language like the rest of the addon; only the `FX1` marker and the `Q<id>` quest
+tags are fixed.
 
 ## Languages
 
 Everything the addon shows follows the game client: chat messages, alerts, tooltip lines,
-the settings and help window and the addon list note are in Spanish on esMX and esES, and in
+the settings and help window, the copy box summary and the addon list note are in Spanish on esMX and esES, and in
 English everywhere else. The Spanish is neutral Latin American. Names of quests, items, NPCs
 and zones are never translated by the addon: they come from the client, so they are already
 in your language. Translations live in the `L` table at the top of `TrailScout.lua`; the

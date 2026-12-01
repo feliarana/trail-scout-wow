@@ -13,6 +13,33 @@ local frame = CreateFrame("Frame")
 
 -- Data captured from windows during the session; kept until the next snapshot.
 local session = {}
+-- Lua memory in use, in KB (0 where the client does not allow the call).
+function session.kb()
+  local ok, value = pcall(collectgarbage, "count")
+  return ok and tonumber(value) or 0
+end
+-- Books the memory allocated since `before` (a session.kb() reading) under a label: an event
+-- name or one of the timers. The snapshot carries the totals as `selfCost`, so what the
+-- addon spends while the player just plays can be read instead of guessed.
+session.costs = {}
+function session.spend(label, before)
+  local used = session.kb() - before
+  if used <= 0 then return end  -- nothing allocated, or the collector ran meanwhile
+  local c = session.costs[label]
+  if not c then
+    c = { kb = 0, n = 0 }
+    session.costs[label] = c
+  end
+  c.kb, c.n = c.kb + used, c.n + 1
+end
+-- A timer or hook callback that books what `fn` allocates.
+function session.costed(label, fn)
+  return function(...)
+    local before = session.kb()
+    fn(...)
+    session.spend(label, before)
+  end
+end
 
 -- Upkeep alerts (ammo, pet, bags, durability) and the first-login welcome line; defined
 -- further down, used by the event handler.
@@ -25,13 +52,19 @@ local remind = {}
 local share = {}
 
 -- Call a function safely; return nil instead of raising if the API is missing or errors.
-local function try(fn, ...)
-  if type(fn) ~= "function" then return nil end
-  -- Lua 5.1 compatible: keep every return value (GetItemInfo returns more than ten).
-  local function pack(...) return select("#", ...), { ... } end
-  local n, r = pack(pcall(fn, ...))
-  if r[1] then return unpack(r, 2, n) end
-  return nil
+-- It is called thousands of times per snapshot, so it must not allocate: the results go
+-- straight through a second function instead of into a table (and every value is kept:
+-- GetItemInfo returns more than ten).
+local try
+do
+  local function results(ok, ...)
+    if ok then return ... end
+    return nil
+  end
+  function try(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    return results(pcall(fn, ...))
+  end
 end
 
 -- Every chat message goes through here so it carries the addon name.
@@ -82,6 +115,23 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["stat weights reset to the class default."] = "pesos de estadísticas restablecidos a los de la clase."
   -- Copy box
   L["Ctrl+C to copy, then paste it into your AI chat. Esc to close."] = "Ctrl+C para copiar y pégalo en tu chat de IA. Esc para cerrar."
+  L["FX1 %s | %s %s %s | level %s %s/%s XP rested %s | %s copper | %s - %s %.1f,%.1f map %s"] =
+    "FX1 %s | %s %s %s | nivel %s %s/%s XP descansado %s | %s cobre | %s - %s %.1f,%.1f mapa %s"
+  L["QUESTION: "] = "PREGUNTA: "
+  L["hearthstone: %s cooldown %ss"] = "piedra de hogar: %s reutilización %ss"
+  L["free bag slots %s, lowest durability %s%%"] = "lugares libres en bolsas %s, durabilidad más baja %s%%"
+  L["buffs: "] = "beneficios: "
+  L["pet: %s %s level %s xp %s/%s happiness %s"] = "mascota: %s %s nivel %s xp %s/%s felicidad %s"
+  L["party: "] = "grupo: "
+  L["friends online: "] = "amigos conectados: "
+  L["none"] = "ninguno"
+  L["%s (%s unspent): %s"] = "%s (%s sin gastar): %s"
+  L["%s that can take a point: %s"] = "%s que aceptan un punto: %s"
+  L["talents"] = "talentos"
+  L["legacy perks"] = "ventajas de legado"
+  L["perks"] = "ventajas"
+  L["bags: "] = "bolsas: "
+  L["gear: "] = "equipo: "
   L["Summary of your character (%d characters), already selected: just press Ctrl+C."] =
     "Resumen de tu personaje (%d caracteres), ya seleccionado: solo presiona Ctrl+C."
   -- /whereis
@@ -113,6 +163,9 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Pet is only content: Feed Pet for +25% damage."] = "La mascota solo está conforme: aliméntala para +25% de daño."
   L["No pet out: Call Pet."] = "Sin mascota: lanza Llamar a mascota."
   L["%d unspent talent point(s): open the talent window."] = "%d punto(s) de talento sin gastar: abre la ventana de talentos."
+  L["%d unspent talent point(s): your plan says %s."] = "%d punto(s) de talento sin gastar: tu plan dice %s."
+  L["plan note: %s"] = "nota del plan: %s"
+  L["talent point goes into %s"] = "el punto de talento va en %s"
   L["Bags almost full: %d free slot(s)."] = "Bolsas casi llenas: %d lugar(es) libre(s)."
   L["Gear at %d%% durability: repair."] = "Equipo al %d%% de durabilidad: repáralo."
   L["upkeep alerts off (/scout alerts on to enable)."] = "alertas apagadas (/scout alerts on para activarlas)."
@@ -249,8 +302,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "/whereis <nombre> encuentra el NPC u objeto del mundo más cercano con ese nombre: a qué distancia está, una flecha y un link [Ver en mapa]. /whereis <miembro del grupo> lo sigue. /whereis solo usa tu objetivo, /whereis map vuelve a abrir el mapa y /whereis off saca la flecha. Necesita Questie; TomTom agrega la flecha."
   L["Routes"] =
     "Rutas"
-  L["/scout route walks a route stop by stop with waypoints. At a quest stop it tells you that you arrived and waits: type /scout route next when you are done. /scout route <number> jumps to a stop and /scout route clear removes it. A reload resumes where you were. To get a route, press \"Plan a route for me\" on the Start page, ask your AI chat and paste the TSR1 line it answers with; the offline tools can make one too. Needs TomTom, and Questie to place quest stops."] =
-    "/scout route recorre una ruta parada por parada con puntos en el mapa. En una parada de misión te avisa que llegaste y espera: escribe /scout route next cuando termines. /scout route <número> salta a una parada y /scout route clear la borra. Al recargar retoma donde estabas. Para conseguir una ruta, presiona \"Ármame una ruta\" en la página Inicio, pregúntale a tu chat de IA y pega la línea TSR1 que te conteste; las herramientas offline también pueden armar una. Necesita TomTom, y Questie para ubicar las paradas de misión."
+  L["/scout route walks a route stop by stop with waypoints. At a quest stop it tells you that you arrived and waits: type /scout route next when you are done. /scout route <number> jumps to a stop, /scout route list prints every stop, /scout route map <number> opens the world map on a stop and /scout route clear removes the route. A reload resumes where you were. To get a route, press \"Plan a route for me\" on the Start page, ask your AI chat and paste the TSR1 line it answers with; the offline tools can make one too. Needs TomTom, and Questie to place quest stops."] =
+    "/scout route recorre una ruta parada por parada con puntos en el mapa. En una parada de misión te avisa que llegaste y espera: escribe /scout route next cuando termines. /scout route <número> salta a una parada, /scout route list muestra todas las paradas, /scout route map <número> abre el mapa grande en una parada y /scout route clear borra la ruta. Al recargar retoma donde estabas. Para conseguir una ruta, presiona \"Ármame una ruta\" en la página Inicio, pregúntale a tu chat de IA y pega la línea TSR1 que te conteste; las herramientas offline también pueden armar una. Necesita TomTom, y Questie para ubicar las paradas de misión."
   L["Loot advice"] =
     "Consejo de botín"
   L["When a loot roll starts, chat says NEED or GREED for you, and every gear tooltip gets a line with how much better or worse the item is than what you wear. /scout <shift-clicked item> checks any item. It works from stat weights. Every class comes with a set for each of its roles (damage, healer, tank): pick yours with the buttons on the Settings page or /scout weights healer. They are TrailScout's estimates for leveling, so tune them there or with /scout weights whenever you know better."] =
@@ -286,11 +339,22 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "/scout weights: muestra o cambia los pesos de estadísticas del consejo de botín y los tooltips."
   L["/scout alerts [on|off]: warnings for bags, durability, talent points, and ammo and pet for hunters."] =
     "/scout alerts [on|off]: avisos de bolsas, durabilidad, puntos de talento, y munición y mascota para cazadores."
-  L["/scout route [next|<n>|clear]: walk the loaded route, one TomTom waypoint per stop. /scout import <TSR1 line>: load the route an AI chat gave you."] =
-    "/scout route [next|<n>|clear]: recorre la ruta cargada, un punto de TomTom por parada. /scout import <línea TSR1>: carga la ruta que te dio un chat de IA."
+  L["/scout route [next|<n>|list|map <n>|clear]: walk the loaded route, one TomTom waypoint per stop; list prints every stop and map <n> opens the world map on one. /scout import <TSR1 line>: load the route an AI chat gave you."] =
+    "/scout route [next|<n>|list|map <n>|clear]: recorre la ruta cargada, un punto de TomTom por parada; list muestra todas las paradas y map <n> abre el mapa grande en una. /scout import <línea TSR1>: carga la ruta que te dio un chat de IA."
   L["route finished."] = "ruta terminada."
+  L["already done, skipped: %s"] = "ya está hecho, se salta: %s"
   L["route cleared."] = "ruta borrada."
   L["next stop: %s (%d of %d)"] = "próxima parada: %s (%d de %d)"
+  L["Route"] = "Ruta"
+  L["Follow route"] = "Seguir ruta"
+  L["Next stop"] = "Siguiente parada"
+  L["Clear route"] = "Borrar ruta"
+  L["Go"] = "Ir"
+  L["Click a stop to see it on the world map. Go makes it the current stop."] =
+    "Haz clic en una parada para verla en el mapa grande. Ir la vuelve la parada actual."
+  L["%s %s (%s %.1f, %.1f)"] = "%s %s (%s %.1f, %.1f)"
+  L["there is no stop %s: the route has %d."] = "no existe la parada %s: la ruta tiene %d."
+  L["world map opened on %s (%s %.1f, %.1f)."] = "mapa grande abierto en %s (%s %.1f, %.1f)."
   L["you reached %s. Type /scout route next when you are done here."] = "llegaste a %s. Escribe /scout route next cuando termines aquí."
   L["no route loaded. Press \"Plan a route for me\" in the TrailScout window, ask your AI chat and paste the line it gives you there. The offline tools can write one too (tools/map_route.py --addon)."] =
     "no hay ruta cargada. Presiona \"Ármame una ruta\" en la ventana de TrailScout, pregúntale a tu chat de IA y pega ahí la línea que te dé. Las herramientas offline también pueden escribir una (tools/map_route.py --addon)."
@@ -333,6 +397,19 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "%s compartió una ruta: %s (%d paradas). Escribe /scout share accept para seguirla."
   L["nobody has shared a route with you in this session."] = "nadie compartió una ruta contigo en esta sesión."
   L["route from %s loaded: %s (%d stops)."] = "ruta de %s cargada: %s (%d paradas)."
+  -- Quest shares blocked by a missing earlier quest
+  L["%s cannot take %s yet: an earlier quest of the chain is missing."] =
+    "%s todavía no puede tomar %s: le falta una misión anterior de la cadena."
+  L["quest before it:"] = "misión anterior:"
+  L["the chain begins at:"] = "la cadena empieza en:"
+  L["%s (%d) - starts from the item %s"] = "%s (%d) - empieza con el objeto %s"
+  L["%s (%d): already in your log, finish it"] = "%s (%d): ya está en tu registro, termínala"
+  L["%s tried to share %s with you; Questie finds no missing earlier quest (another requirement may block it)."] =
+    "%s intentó compartirte %s; Questie no encuentra ninguna misión anterior pendiente (puede bloquearla otro requisito)."
+  L["%s tried to share %s with you. Earlier quests missing: %d. Start with:"] =
+    "%s intentó compartirte %s. Misiones anteriores pendientes: %d. Empieza por:"
+  L["%s: %d earlier quests missing for %s. Starts with %s"] =
+    "%s: le faltan %d misiones anteriores para %s. Empieza por %s"
   L["/scout share: send the loaded route to your group. /scout share quiet skips the party chat line; /scout share accept takes a route someone sent you."] =
     "/scout share: envía la ruta cargada a tu grupo. /scout share quiet no escribe en el chat de grupo; /scout share accept toma una ruta que te enviaron."
   L["/scout share: sends the loaded route to your group; members with TrailScout take it with /scout share accept, everyone else sees the current stop in party chat."] =
@@ -364,7 +441,22 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["(where you accepted it; the turn-in may be elsewhere)"] = "(donde la aceptaste; la entrega puede ser en otro lado)"
   L["route \"%s\": %d stops."] = "ruta \"%s\": %d paradas."
   L["new route loaded: %s (%d stops). Type /scout route to start."] = "ruta nueva cargada: %s (%d paradas). Escribe /scout route para empezar."
-  L["/scout addons: loaded addons that do the same job."] = "/scout addons: addons cargados que hacen el mismo trabajo."
+  L["/scout addons: loaded addons that do the same job. /scout addons load: measures for 30 seconds which addons use the most memory and CPU, to find the one slowing the game; /scout addons copy opens the last report to copy."] =
+    "/scout addons: addons cargados que hacen el mismo trabajo. /scout addons load: mide durante 30 segundos qué addons usan más memoria y CPU, para encontrar el que pone lento el juego; /scout addons copy abre el último reporte para copiarlo."
+  L["addon load over %d s: %d addons, %.1f MB, %d fps, sorted by %s."] = "carga de addons en %d s: %d addons, %.1f MB, %d fps, ordenados por %s."
+  L["CPU time"] = "tiempo de CPU"
+  L["time per frame"] = "tiempo por cuadro"
+  L["memory allocated"] = "memoria reservada"
+  L["no CPU numbers on this client yet: type /console scriptProfile 1, then /reload, and run it again. Turn it off afterwards (/console scriptProfile 0 and /reload): measuring slows the game."] =
+    "este cliente todavía no da números de CPU: escribe /console scriptProfile 1, luego /reload, y repítelo. Apágalo después (/console scriptProfile 0 y /reload): medir pone más lento el juego."
+  L["Addon load report (%d characters), already selected: just press Ctrl+C."] = "Reporte de carga de addons (%d caracteres), ya seleccionado: solo presiona Ctrl+C."
+  L["full report, ready to paste to someone:"] = "reporte completo, listo para pegárselo a alguien:"
+  L["Copy the report"] = "Copiar el reporte"
+  L["(or /scout addons copy)"] = "(o /scout addons copy)"
+  L["no addon load report yet: type /scout addons load."] = "todavía no hay reporte de carga de addons: escribe /scout addons load."
+  L["already measuring, wait for the report."] = "ya está midiendo, espera el reporte."
+  L["This client has no timers: the addon load cannot be measured."] = "Este cliente no tiene temporizadores: no se puede medir la carga de addons."
+  L["measuring addon load for %d seconds. Keep playing as usual (a fight or a city is the best test)."] = "midiendo la carga de addons durante %d segundos. Sigue jugando normal (una pelea o una ciudad es la mejor prueba)."
   L["Privacy: the snapshot and the copy box include names of party members, friends, guild and communities. It stays on your computer until you paste or share it."] =
     "Privacidad: la foto y la caja de copiar incluyen nombres de miembros del grupo, amigos, hermandad y comunidades. Queda en tu computadora hasta que la pegues o compartas."
 end
@@ -710,11 +802,11 @@ end
 -- Modern clients route every item tooltip through TooltipDataProcessor; older ones fire
 -- OnTooltipSetItem. Only one of the two is hooked so the line is never added twice.
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
-  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip) pcall(addTooltipScore, tooltip) end)
+  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, session.costed("tooltip", function(tooltip) pcall(addTooltipScore, tooltip) end))
 else
   for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
     if tip and tip.HookScript then
-      pcall(tip.HookScript, tip, "OnTooltipSetItem", function(self) pcall(addTooltipScore, self) end)
+      pcall(tip.HookScript, tip, "OnTooltipSetItem", session.costed("tooltip", function(self) pcall(addTooltipScore, self) end))
     end
   end
 end
@@ -1246,7 +1338,56 @@ local function dropDuplicateRecipes(recipes)
   end
 end
 
+-- What a recipe takes and makes, for costing it offline: { makes = itemID, count = n,
+-- reagents = { { id = itemID, name = "...", n = count } } }. Clients differ in how they
+-- expose this, so each way is tried: the recipe schematic, the older C_TradeSkillUI calls,
+-- and for the Classic-era window (index instead of recipeID) the global functions.
 local function captureTradeSkill()
+  local function itemIdOf(link)
+    return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+  end
+
+  local function recipeParts(id, classicIndex)
+    local out = { reagents = {} }
+    local ui = C_TradeSkillUI
+    if classicIndex then
+      out.makes = itemIdOf(try(GetTradeSkillItemLink, classicIndex))
+      local low = try(GetTradeSkillNumMade, classicIndex)
+      out.count = tonumber(low)
+      for j = 1, (try(GetTradeSkillNumReagents, classicIndex) or 0) do
+        local name, _, n = try(GetTradeSkillReagentInfo, classicIndex, j)
+        out.reagents[#out.reagents + 1] = { id = itemIdOf(try(GetTradeSkillReagentItemLink, classicIndex, j)),
+                                            name = plainText(name), n = tonumber(n) or 1 }
+      end
+    elseif ui then
+      local schematic = ui.GetRecipeSchematic and try(ui.GetRecipeSchematic, id, false)
+      if type(schematic) == "table" and type(schematic.reagentSlotSchematics) == "table" then
+        out.makes, out.count = tonumber(schematic.outputItemID), tonumber(schematic.quantityMin)
+        for _, slot in ipairs(schematic.reagentSlotSchematics) do
+          local first = type(slot.reagents) == "table" and slot.reagents[1]
+          local itemID = type(first) == "table" and tonumber(first.itemID)
+          -- Only what the recipe always takes: optional and finishing slots are left out.
+          if itemID and (slot.required == nil or slot.required) and (slot.reagentType == nil or slot.reagentType == 1) then
+            out.reagents[#out.reagents + 1] = { id = itemID, name = plainText((try(GetItemInfo, itemID)))
+                                                or plainText(C_Item and C_Item.GetItemNameByID and try(C_Item.GetItemNameByID, itemID)),
+                                                n = tonumber(slot.quantityRequired) or 1 }
+          end
+        end
+      end
+      if #out.reagents == 0 and ui.GetRecipeNumReagents then
+        out.makes = out.makes or itemIdOf(ui.GetRecipeItemLink and try(ui.GetRecipeItemLink, id))
+        out.count = out.count or tonumber(ui.GetRecipeNumItemsProduced and try(ui.GetRecipeNumItemsProduced, id))
+        for j = 1, (try(ui.GetRecipeNumReagents, id) or 0) do
+          local name, _, n = try(ui.GetRecipeReagentInfo, id, j)
+          out.reagents[#out.reagents + 1] = { id = itemIdOf(ui.GetRecipeReagentItemLink and try(ui.GetRecipeReagentItemLink, id, j)),
+                                              name = plainText(name), n = tonumber(n) or 1 }
+        end
+      end
+    end
+    if #out.reagents == 0 then return nil end
+    return out
+  end
+
   local h = TrailScoutHistory or {}
   TrailScoutHistory = h
   h.recipes = h.recipes or {}
@@ -1258,7 +1399,10 @@ local function captureTradeSkill()
   local list = {}
   for i = 1, (try(GetNumTradeSkills) or 0) do
     local name, kind = try(GetTradeSkillInfo, i)
-    if name and kind ~= "header" then list[#list + 1] = { name = name, color = kind } end
+    if name and kind ~= "header" then
+      local parts = recipeParts(nil, i) or {}
+      list[#list + 1] = { name = name, color = kind, makes = parts.makes, count = parts.count, reagents = parts.reagents }
+    end
   end
   if type(profession) == "string" and #list > 0 then byProfession[profession] = list end
 
@@ -1272,7 +1416,9 @@ local function captureTradeSkill()
         if not name or name == "" then name = plainText(base.parentProfessionName) or plainText(base.professionName) end
         if name and name ~= "" then
           byProfession[name] = byProfession[name] or {}
-          table.insert(byProfession[name], { name = info.name, color = info.relativeDifficulty })
+          local parts = recipeParts(id) or {}
+          table.insert(byProfession[name], { name = info.name, color = info.relativeDifficulty,
+                                             makes = parts.makes, count = parts.count, reagents = parts.reagents })
         end
       end
     end
@@ -1321,6 +1467,32 @@ local function getPet()
   pcall(function()
     local xp, xpMax = GetPetExperience()
     pet.xp, pet.xpMax = xp, xpMax
+  end)
+  -- What the pet knows, read from its own spellbook page, and the training points left.
+  pcall(function()
+    local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet or 1
+    local count = (C_SpellBook and C_SpellBook.HasPetSpells and C_SpellBook.HasPetSpells())
+      or (HasPetSpells and HasPetSpells()) or 0
+    local abilities = {}
+    for i = 1, count do
+      local name, rank
+      local item = C_SpellBook and C_SpellBook.GetSpellBookItemInfo and try(C_SpellBook.GetSpellBookItemInfo, i, bank)
+      if type(item) == "table" then name, rank = item.name, item.subName end
+      if not name and GetSpellBookItemName then name, rank = try(GetSpellBookItemName, i, "pet") end
+      -- Attack, Follow, Stay and the stances sit on the same page and are not abilities. The
+      -- client marks every entry of the page as a pet action, so they are told apart by name.
+      local command = name == PET_ACTION_ATTACK or name == PET_ACTION_FOLLOW or name == PET_ACTION_WAIT
+        or name == PET_ACTION_MOVE_TO or name == PET_MODE_AGGRESSIVE or name == PET_MODE_DEFENSIVE
+        or name == PET_MODE_PASSIVE or name == PET_MODE_ASSIST
+      if type(name) == "string" and name ~= "" and not command then
+        abilities[#abilities + 1] = { name = name, rank = (type(rank) == "string" and rank ~= "") and rank or nil }
+      end
+    end
+    if #abilities > 0 then pet.abilities = abilities end
+  end)
+  pcall(function()
+    local total, spent = GetPetTrainingPoints()
+    pet.trainingPoints = total - spent
   end)
   return pet
 end
@@ -1397,6 +1569,9 @@ local function captureTrainer()
       }
     end
   end
+  -- An empty read (list not loaded yet, or the window closing) must not erase a good one.
+  local last = session.lastTrainer
+  if #t.services == 0 and last and last.npc == t.npc and #(last.services or {}) > 0 then return end
   session.lastTrainer = t
 end
 
@@ -1748,6 +1923,38 @@ function combat.note(info, id)
   mob.at = date("%Y-%m-%d %H:%M")
 end
 
+-- How often each ability is used: TrailScoutHistory.casts counts every cast of the player and
+-- the pet that went off, by spell name, since the date in `since`, next to the number of
+-- fights in the same period. An ability that is known but missing here was never used.
+combat.maxCasts = 300
+
+function combat.onCast(unit, spellID)
+  unit, spellID = plain(unit), plain(spellID)
+  if (unit ~= "player" and unit ~= "pet") or type(spellID) ~= "number" then return end
+  local name = plain((C_Spell and try(C_Spell.GetSpellName, spellID)) or (try(GetSpellInfo, spellID)))
+  if type(name) ~= "string" or name == "" then return end
+  local h = history()
+  h.casts = h.casts or { since = date("%Y-%m-%d"), fights = 0, player = {}, pet = {} }
+  local book = h.casts[unit]
+  local entry = book[name]
+  if not entry then
+    local known = 0
+    for _ in pairs(book) do known = known + 1 end
+    if known >= combat.maxCasts then return end
+    entry = { n = 0 }
+    book[name] = entry
+  end
+  entry.n = entry.n + 1
+  entry.id = spellID
+  entry.at = date("%Y-%m-%d %H:%M")
+end
+
+function combat.onFight()
+  local h = history()
+  h.casts = h.casts or { since = date("%Y-%m-%d"), fights = 0, player = {}, pet = {} }
+  h.casts.fights = (h.casts.fights or 0) + 1
+end
+
 -- One look at who is on the player or the pet right now. Runs every second in combat.
 function combat.scan()
   local units = {}
@@ -1818,11 +2025,15 @@ function combat.readRecap(death)
       spell = type(spell) == "string" and spell ~= "" and spell or nil,
       amount = type(amount) == "number" and amount or nil,
     }
+    -- A fall, lava or drowning has no caster: the recap names the kind of damage instead.
+    local env = plain(event.environmentalType)
+    if type(env) == "string" and env ~= "" then hits[#hits].env = env end
   end
   if #hits == 0 then return false end
   combat.lastRecapID = id
   death.recap = hits
   local blow = hits[1]
+  if blow.env and not blow.source then death.environment = blow.env end
   if blow.source then
     death.killer, death.killerIsPlayer, death.killerFrom = blow.source, blow.player and true or false, "recap"
     death.killerLevel = nil
@@ -1875,6 +2086,7 @@ local function onDeath()
     killer = killer, killerIsPlayer = killerIsPlayer, killerLevel = killerLevel,
     attackers = #attackers > 0 and attackers or nil,
     grouped = IsInGroup() and true or false,
+    watched = true,  -- attackers were being recorded: none listed means none were seen
   }
   push(history().deaths, death)
   -- The recap is not always there yet when the event fires: look now and twice more.
@@ -2030,8 +2242,19 @@ end
 -- Any error message is stored under `errors` to help debugging.
 local function buildSnapshot()
   local snap, errors = {}, {}
-  local function section(key, fn)
+  -- What each section costs to build (memory allocated, time), kept in the snapshot as
+  -- `buildCost`: this runs on a timer for the whole session, so its garbage adds up.
+  local cost = {}
+  local clock = debugprofilestop or function() return 0 end
+  local function measured(key, fn)
+    local kb, ms = session.kb(), clock()
     local ok, value = pcall(fn)
+    kb, ms = session.kb() - kb, clock() - ms
+    cost[#cost + 1] = { key = key, kb = kb, ms = ms }
+    return ok, value
+  end
+  local function section(key, fn)
+    local ok, value = measured(key, fn)
     if ok then
       snap[key] = value
     else
@@ -2042,7 +2265,7 @@ local function buildSnapshot()
   -- build keeps the previous value and is retried on the next snapshot.
   local function heavySection(key, fn)
     if not heavyFresh[key] then
-      local ok, value = pcall(fn)
+      local ok, value = measured(key, fn)
       if ok then
         heavyCache[key], heavyFresh[key] = value, true
       else
@@ -2129,6 +2352,19 @@ local function buildSnapshot()
   section("upkeep", getUpkeep)
   section("flights", function() return TrailScoutHistory and TrailScoutHistory.flights end)
   section("recipes", function() return TrailScoutHistory and TrailScoutHistory.recipes end)
+  section("casts", function() return TrailScoutHistory and TrailScoutHistory.casts end)
+  section("addonLoad", function() return TrailScoutHistory and TrailScoutHistory.addonLoad end)
+  section("selfCost", function()
+    local rows, total = {}, 0
+    for label, c in pairs(session.costs) do
+      rows[#rows + 1] = { key = label, kb = math.floor(c.kb + 0.5), n = c.n }
+      total = total + c.kb
+    end
+    table.sort(rows, function(a, b) return a.kb > b.kb end)
+    while #rows > 12 do rows[#rows] = nil end
+    local seconds = math.max(1, GetTime() - (session.costSince or GetTime()))
+    return { seconds = math.floor(seconds), kbPerSecond = math.floor(total / seconds * 10 + 0.5) / 10, top = rows }
+  end)
   section("buffs", function() return getAuras("player", "HELPFUL") end)
   section("debuffs", function() return getAuras("player", "HARMFUL") end)
   heavySection("spellbook", getSpellbook)
@@ -2147,6 +2383,15 @@ local function buildSnapshot()
   end
 
   if next(errors) then snap.errors = errors end
+  local totalKb, totalMs = 0, 0
+  for _, c in ipairs(cost) do totalKb, totalMs = totalKb + math.max(0, c.kb), totalMs + c.ms end
+  table.sort(cost, function(a, b) return a.kb > b.kb end)
+  local top = {}
+  for i = 1, math.min(8, #cost) do
+    top[i] = { key = cost[i].key, kb = math.floor(cost[i].kb + 0.5), ms = math.floor(cost[i].ms * 10 + 0.5) / 10 }
+  end
+  snap.buildCost = { kb = math.floor(totalKb + 0.5), ms = math.floor(totalMs * 10 + 0.5) / 10, top = top,
+                     macro = session.macroCost }
   -- During logout the client tears unit data down (XP, money and bags read as empty);
   -- never overwrite a good snapshot with one of those.
   local valid = (snap.xpMax or 0) > 0 and type(snap.bags) == "table" and next(snap.bags) ~= nil
@@ -2164,6 +2409,7 @@ pcall(frame.RegisterEvent, frame, "QUEST_LOG_UPDATE")
 pcall(frame.RegisterEvent, frame, "PLAYER_TARGET_CHANGED")
 pcall(frame.RegisterEvent, frame, "CHAT_MSG_ADDON")
 frame:RegisterEvent("TRAINER_SHOW")
+pcall(frame.RegisterEvent, frame, "TRAINER_UPDATE")
 frame:RegisterEvent("MERCHANT_SHOW")
 frame:RegisterEvent("PLAYER_XP_UPDATE")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
@@ -2183,8 +2429,17 @@ local ALERT_EVENTS = {
   PLAYER_LEVEL_UP = true, TRAIT_CONFIG_UPDATED = true,
 }
 for event in pairs(ALERT_EVENTS) do pcall(frame.RegisterEvent, frame, event) end
+-- Where a failed quest share is reported (share.onSystem).
+pcall(frame.RegisterEvent, frame, "CHAT_MSG_SYSTEM")
+pcall(frame.RegisterEvent, frame, "UI_INFO_MESSAGE")
+-- Ability use (combat.onCast): casts that went off, and the start of each fight.
+-- Only the player's and the pet's casts: registered for every unit, a city fires it all the time.
+if not (frame.RegisterUnitEvent and pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_SUCCEEDED", "player", "pet")) then
+  pcall(frame.RegisterEvent, frame, "UNIT_SPELLCAST_SUCCEEDED")
+end
+pcall(frame.RegisterEvent, frame, "PLAYER_REGEN_DISABLED")
 for event in pairs(HEAVY_EVENTS) do pcall(frame.RegisterEvent, frame, event) end
-frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
+function session.onEvent(_, event, arg1, arg2, arg3, arg4)
   if HEAVY_EVENTS[event] then
     -- Only mark the section stale; the next snapshot rebuilds it. Trait systems (legacy
     -- perks) change together with talents.
@@ -2192,6 +2447,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     if HEAVY_EVENTS[event] == "talents" then heavyFresh.traitSystems, talentRetries, perkRetries = nil, 0, 0 end
   end
   if event == "PLAYER_LOGIN" then
+    session.costSince = GetTime()
     -- Clean recipe lists saved under the wrong profession by older versions.
     pcall(function()
       if TrailScoutHistory and TrailScoutHistory.recipes then dropDuplicateRecipes(TrailScoutHistory.recipes) end
@@ -2208,24 +2464,35 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     -- Keep the snapshot fresh while playing, so a plain /reload always saves current data.
     -- Rosters are re-requested each tick; the server throttles them and the next tick reads them.
     if C_Timer and C_Timer.NewTicker then
-      C_Timer.NewTicker(1, combat.tick)  -- who is attacking, for the death log and the mob book
+      C_Timer.NewTicker(1, session.costed("timer: combat", combat.tick))  -- who is attacking, for the death log and the mob book
       C_Timer.After(5, function() pcall(buildSnapshot) end)
-      C_Timer.NewTicker(20, function()
+      C_Timer.NewTicker(20, session.costed("timer: snapshot and macro", function()
         -- Never spend frame time on a snapshot mid-fight; the first tick after combat catches
         -- up, and a /reload in combat still refreshes through PLAYER_LOGOUT.
         if not (InCombatLockdown and InCombatLockdown()) then
           pcall(requestRosters)
           pcall(buildSnapshot)
-          pcall(macro.refresh)  -- the nearest quest mobs change as the player moves
+          local kb = session.kb()
+          pcall(macro.refreshIfNeeded)  -- the nearest quest mobs change as the player moves
+          session.macroCost = math.floor(math.max(0, session.kb() - kb) + 0.5)
         end
         scheduleAlerts()
-      end)
+      end))
     end
   elseif event == "CHAT_MSG_ADDON" then
     if arg1 == share.PREFIX then pcall(share.onMessage, arg2, arg3, arg4) end
+  elseif event == "CHAT_MSG_SYSTEM" or event == "UI_INFO_MESSAGE" then
+    -- UI_INFO_MESSAGE carries (type, text) on newer clients and (text) on older ones.
+    -- CHAT_MSG_SYSTEM carries the text first (the second argument is an empty sender).
+    pcall(share.onSystem, (event == "UI_INFO_MESSAGE" and type(arg2) == "string") and arg2 or arg1)
   elseif event == "PLAYER_TARGET_CHANGED" then
     pcall(combat.onTarget)
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    pcall(combat.onCast, arg1, arg3)  -- (unit, cast GUID, spell id)
+  elseif event == "PLAYER_REGEN_DISABLED" then
+    pcall(combat.onFight)
   elseif event == "QUEST_LOG_UPDATE" then
+    session.routeLogDirty = true
     macro.refreshSoon()
   elseif event == "PLAYER_XP_UPDATE" then
     onXPUpdate()
@@ -2256,14 +2523,23 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
   elseif event == "QUEST_COMPLETE" then
     captureQuestWindow("turnin")
     pcall(remind.questReward)
-  elseif event == "TRAINER_SHOW" then
+  elseif event == "TRAINER_SHOW" or event == "TRAINER_UPDATE" then
     captureTrainer()
+    -- The client fills the list a moment after the window opens: read it again.
+    if event == "TRAINER_SHOW" and C_Timer then
+      C_Timer.After(1, function() pcall(captureTrainer) end)
+    end
   elseif event == "MERCHANT_SHOW" then
     captureMerchant()
     pcall(remind.petFood)
     pcall(remind.drinks)
   end
   if ALERT_EVENTS[event] then scheduleAlerts() end
+end
+frame:SetScript("OnEvent", function(self, event, ...)
+  local before = session.kb()
+  session.onEvent(self, event, ...)
+  session.spend(event, before)
 end)
 
 -- /scout [question] : store the optional question and build the snapshot.
@@ -2272,33 +2548,34 @@ end)
 -- /wow and /feli are older aliases.
 
 -- Compact one-line export of the current snapshot, shown in a copy box so it can be pasted
--- straight into a chat with Claude without a /reload.
+-- straight into an AI chat without a /reload. Its words follow the client language like the
+-- rest of the addon; the FX1 marker and the Q<id> quest tags stay as they are.
 local function compactText(snap)
   local out = {}
   local function add(x) out[#out + 1] = x end
   local loc = snap.location or {}
-  add(string.format("FX1 %s | %s %s %s | level %s %s/%s XP rested %s | %s copper | %s - %s %.1f,%.1f map %s",
+  add(string.format(T("FX1 %s | %s %s %s | level %s %s/%s XP rested %s | %s copper | %s - %s %.1f,%.1f map %s"),
     tostring(snap.savedAt), tostring(snap.race), tostring(snap.class), tostring(snap.faction),
     tostring(snap.level), tostring(snap.xp), tostring(snap.xpMax),
     tostring(snap.rested), tostring(snap.money), tostring(loc.zone), tostring(loc.subZone),
     tonumber(loc.x) or 0, tonumber(loc.y) or 0, tostring(loc.mapID)))
-  if snap.question then add("QUESTION: " .. snap.question) end
+  if snap.question then add(T("QUESTION: ") .. snap.question) end
   local h = snap.hearth or {}
-  add("hearthstone: " .. tostring(h.bind) .. " cooldown " .. tostring(h.cooldownLeft) .. "s")
+  add(string.format(T("hearthstone: %s cooldown %ss"), tostring(h.bind), tostring(h.cooldownLeft)))
   local u = snap.upkeep or {}
-  add("free bag slots " .. tostring(u.freeSlots) .. ", lowest durability " .. tostring(u.lowestDurability) .. "%")
+  add(string.format(T("free bag slots %s, lowest durability %s%%"), tostring(u.freeSlots), tostring(u.lowestDurability)))
   local b = {}
   for _, a in ipairs(snap.buffs or {}) do b[#b + 1] = tostring(a.name) .. (a.left and ("(" .. a.left .. "s)") or "") end
-  add("buffs: " .. table.concat(b, ", "))
+  add(T("buffs: ") .. table.concat(b, ", "))
   local pet = snap.pet
-  if pet then add(string.format("pet: %s %s level %s xp %s/%s happiness %s", tostring(pet.name), tostring(pet.family),
+  if pet then add(string.format(T("pet: %s %s level %s xp %s/%s happiness %s"), tostring(pet.name), tostring(pet.family),
     tostring(pet.level), tostring(pet.xp), tostring(pet.xpMax), tostring(pet.happiness))) end
   local party = {}
   for _, m in ipairs(snap.party or {}) do party[#party + 1] = tostring(m.name) .. " " .. tostring(m.class) .. " " .. tostring(m.level) .. " " .. tostring(m.online) .. " " .. tostring(m.mapName) end
-  if #party > 0 then add("party: " .. table.concat(party, ", ")) end
+  if #party > 0 then add(T("party: ") .. table.concat(party, ", ")) end
   local friends = {}
   for _, f in ipairs(snap.onlineFriends or {}) do friends[#friends + 1] = tostring(f.name) .. " " .. tostring(f.level) .. " " .. tostring(f.zone) end
-  add("friends online: " .. (#friends > 0 and table.concat(friends, ", ") or "none"))
+  add(T("friends online: ") .. (#friends > 0 and table.concat(friends, ", ") or T("none")))
   for _, q in ipairs(snap.quests or {}) do
     local objs = {}
     for _, o in ipairs(q.objectives or {}) do objs[#objs + 1] = tostring(o.text) end
@@ -2330,28 +2607,28 @@ local function compactText(snap)
       end
     end
     if #taken == 0 and #options == 0 then return end
-    add(label .. " (" .. free .. " unspent): " .. (#taken > 0 and table.concat(taken, ", ") or "none"))
+    add(string.format(T("%s (%s unspent): %s"), label, free, #taken > 0 and table.concat(taken, ", ") or T("none")))
     if (detailed or free > 0) and #options > 0 then
-      add(label .. " that can take a point: " .. table.concat(options, "; "))
+      add(string.format(T("%s that can take a point: %s"), label, table.concat(options, "; ")))
     end
   end
-  traits("talents", snap.talents and snap.talents.trees)
+  traits(T("talents"), snap.talents and snap.talents.trees)
   for _, system in ipairs(snap.traitSystems or {}) do
     -- Forever's Legacy trees (system 45) come without a name.
-    traits(system.systemID == 45 and "legacy perks" or tostring(system.name or "perks"), system.trees)
+    traits(system.systemID == 45 and T("legacy perks") or tostring(system.name or T("perks")), system.trees)
   end
   local bag = {}
   for _, it in pairs(snap.bags or {}) do bag[#bag + 1] = tostring(it.name) .. " x" .. tostring(it.count) end
   table.sort(bag)
-  add("bags: " .. table.concat(bag, ", "))
+  add(T("bags: ") .. table.concat(bag, ", "))
   local eq = {}
   for _, it in pairs(snap.equipment or {}) do if it and it.name then eq[#eq + 1] = it.name end end
-  add("gear: " .. table.concat(eq, ", "))
+  add(T("gear: ") .. table.concat(eq, ", "))
   return table.concat(out, " || ")
 end
 
 local copyFrame
-local function showCopyBox(text)
+local function showCopyBox(text, what)
   if not copyFrame then
     copyFrame = CreateFrame("Frame", "TrailScoutCopyFrame", UIParent, "BackdropTemplate")
     copyFrame:SetSize(520, 88)
@@ -2380,10 +2657,20 @@ local function showCopyBox(text)
     box:SetScript("OnKeyUp", function(_, key)
       if key == "C" and IsControlKeyDown() then C_Timer.After(0.1, function() copyFrame:Hide() end) end
     end)
+    -- The text arrives selected, so one stray key would replace it all (and the box has no
+    -- undo): anything the player types is thrown away and the text comes back, selected.
+    box:SetScript("OnTextChanged", function(self, userInput)
+      if userInput and copyFrame.text and self:GetText() ~= copyFrame.text then
+        self:SetText(copyFrame.text)
+        self:SetCursorPosition(0)
+        self:HighlightText()
+      end
+    end)
     copyFrame.box = box
   end
+  copyFrame.text = text
   copyFrame:Show()
-  copyFrame.info:SetText(string.format(T("Summary of your character (%d characters), already selected: just press Ctrl+C."), #text))
+  copyFrame.info:SetText(string.format(T(what or "Summary of your character (%d characters), already selected: just press Ctrl+C."), #text))
   copyFrame.box:SetText(text)
   copyFrame.box:SetFocus()
   -- Show the start of the summary (level, zone) instead of the tail of the gear list.
@@ -2518,7 +2805,7 @@ local function followPartyMember(unit, name)
     last = pos
   end
   update()
-  if arrowUid and C_Timer and C_Timer.NewTicker then followTicker = C_Timer.NewTicker(2, update) end
+  if arrowUid and C_Timer and C_Timer.NewTicker then followTicker = C_Timer.NewTicker(2, session.costed("timer: /whereis arrow", update)) end
 end
 
 -- "Show on map": the last place /whereis found, opened on the world map so a far target can
@@ -2551,6 +2838,11 @@ if EventRegistry and EventRegistry.RegisterCallback then
       local value = select(i, ...)
       if type(value) == "string" and value:find(MAP_LINK, 1, true) then
         showOnMap()
+        return
+      end
+      -- "[Copy the report]" of /scout addons load; the function is set further down.
+      if type(value) == "string" and value:find("addon:TrailScout:load", 1, true) and session.copyAddonLoad then
+        session.copyAddonLoad()
         return
       end
     end
@@ -2663,6 +2955,27 @@ local function routeData()
   return best
 end
 
+-- A stop tied to a quest is done without the player saying so. `point.done` lists
+-- { questID, state } rules and every one must hold: "complete" (objectives finished, or the
+-- quest already turned in), "gone" (turned in: no longer in the log) or "have" (accepted).
+function remind.stopDone(point)
+  if type(point) ~= "table" or type(point.done) ~= "table" or #point.done == 0 then return false end
+  local log, count = {}, 0
+  for _, q in ipairs(getQuestLog()) do
+    if q.id then log[q.id], count = q, count + 1 end
+  end
+  if count == 0 then return false end  -- quest log not loaded yet: do not guess
+  for _, rule in ipairs(point.done) do
+    local q, state = log[rule[1]], rule[2]
+    local met
+    if state == "have" then met = q ~= nil
+    elseif state == "gone" then met = q == nil
+    else met = q == nil or (q.complete and true or false) end
+    if not met then return false end
+  end
+  return true
+end
+
 local function routeRemoveWaypoint(index)
   if routeUids[index] and TomTom and TomTom.RemoveWaypoint then
     pcall(TomTom.RemoveWaypoint, TomTom, routeUids[index])
@@ -2682,12 +2995,20 @@ local function routeAddWaypoint(index, arrow)
   local point = routeData().points[index]
   routeRemoveWaypoint(index)
   routeUids[index] = try(TomTom.AddWaypoint, TomTom, point.m, point.x / 100, point.y / 100,
-    { title = point.label, crazy = arrow, persistent = false, silent = true, from = "TrailScout" })
+    -- cleardistance 0: TomTom must not drop a stop on arrival and send its arrow to the
+    -- nearest other one; the route decides when a stop is done.
+    { title = point.label, crazy = arrow, persistent = false, silent = true, from = "TrailScout", cleardistance = 0 })
 end
 
 -- Point the arrow at stop `index`; past the last stop the route ends, or restarts on a loop.
 local function routeGoTo(index)
   local route = routeData()
+  -- Skip what the quest log says is done already, so a reload never sends the player back.
+  while index <= #route.points and remind.stopDone(route.points[index]) do
+    say(string.format(T("already done, skipped: %s"), route.points[index].label))
+    routeRemoveWaypoint(index)
+    index = index + 1
+  end
   if index > #route.points then
     if not route.loop then
       routeStop()
@@ -2701,12 +3022,24 @@ local function routeGoTo(index)
   history().routeState = { id = route.createdAt, index = index }
   routeAddWaypoint(index, true)
   say(string.format(T("next stop: %s (%d of %d)"), route.points[index].label, index, #route.points))
+  if remind.onRoute then pcall(remind.onRoute) end
 end
 
 local function routeTick()
   local route = routeData()
   if not (route and routeIndex) then return end
   local point, pos = route.points[routeIndex], unitMapPos("player")
+  -- Every few seconds: has the quest of this stop been finished, wherever the player is?
+  remind.routeChecks = (remind.routeChecks or 0) + 1
+  -- Reading the whole quest log is the costly part, so only after it changed (and once for
+  -- each new stop).
+  local check = point.done and remind.routeChecks % 3 == 0 and (session.routeLogDirty or remind.checkedStop ~= point)
+  if check then session.routeLogDirty, remind.checkedStop = nil, point end
+  if check and remind.stopDone(point) then
+    routeRemoveWaypoint(routeIndex)
+    routeGoTo(routeIndex)
+    return
+  end
   if pos.mapID ~= point.m or not (pos.x and pos.y) then return end
   if math.abs(pos.x - point.x) > ROUTE_ARRIVE or math.abs(pos.y - point.y) > ROUTE_ARRIVE then return end
   if point.kind == "poi" then
@@ -2731,8 +3064,9 @@ local function routeStart(index, quiet)
   routeStop()
   index = math.max(1, math.min(index or 1, #route.points))
   for i = index + 1, #route.points do routeAddWaypoint(i, false) end
-  if C_Timer and C_Timer.NewTicker then routeTicker = C_Timer.NewTicker(1, routeTick) end
+  if C_Timer and C_Timer.NewTicker then routeTicker = C_Timer.NewTicker(1, session.costed("timer: route", routeTick)) end
   if not quiet then say(string.format(T("route \"%s\": %d stops."), tostring(route.title), #route.points)) end
+  if not quiet then pcall(remind.planNotes, route) end
   routeGoTo(index)
 end
 
@@ -2746,6 +3080,11 @@ routeResume = function()
     routeStart(state.index, true)
   elseif h.routeSeen ~= route.createdAt then
     h.routeSeen = route.createdAt
+    -- A route just written for this player: start it, so a /reload is all it takes.
+    if TomTom and TomTom.AddWaypoint then
+      routeStart(1)
+      return
+    end
     say(string.format(T("new route loaded: %s (%d stops). Type /scout route to start."), tostring(route.title), #route.points))
   end
 end
@@ -2883,6 +3222,7 @@ do  -- one scope: the file is close to Lua's limit of 200 top-level locals
 local MACRO_NAME = "Scout"
 local MACRO_LIMIT = 255   -- bytes a macro body can hold
 local MACRO_RANGE = 1500  -- yards: a mob with no spawn this close is not worth a line
+local MACRO_PAUSE = 10    -- seconds between two refreshes caused by quest log events
 
 -- The mob named by a kill objective as the log words it: "0/8 Name", "Name: 0/8" or
 -- "Name slain: 0/8".
@@ -2983,16 +3323,37 @@ end
 -- Keeps an existing macro current; silent, and a no-op until the player made one.
 function macro.refresh()
   if TrailScoutHistory and TrailScoutHistory.settings and TrailScoutHistory.settings.macroAuto == false then return end
-  macroWrite(false)
+  session.macroAt, session.macroPos = GetTime(), macro.where()
+  local _, why = macroWrite(false)
+  -- Macros are locked in a fight: what changed is still owed, and the next tick writes it.
+  session.macroDirty = why == "combat" or nil
 end
 
--- Quest log events come in bursts: one refresh a moment after the last one.
+-- Where the player is, in steps of 2% of the map: the nearest mobs only change with it.
+function macro.where()
+  local pos = unitMapPos("player")
+  if not (pos.mapID and pos.x and pos.y) then return nil end
+  return pos.mapID * 10000 + math.floor(pos.x / 2) * 100 + math.floor(pos.y / 2)
+end
+
+-- The periodic refresh: looking every quest mob up costs close to a megabyte of garbage, so
+-- it only runs when the quest log changed or the player moved.
+function macro.refreshIfNeeded()
+  if session.macroDirty or macro.where() ~= session.macroPos then macro.refresh() end
+end
+
+-- Quest log events come in bursts, and the client sends them all the time (every loot, every
+-- kill): one refresh a moment after the first one, and never two within MACRO_PAUSE seconds.
 function macro.refreshSoon()
+  session.macroDirty = true
   if session.macroQueued or not C_Timer then return end
   session.macroQueued = true
-  C_Timer.After(2, function()
+  local wait = MACRO_PAUSE - (GetTime() - (session.macroAt or -MACRO_PAUSE))
+  C_Timer.After(math.max(2, wait), function()
     session.macroQueued = nil
-    pcall(macro.refresh)
+    local before = session.kb()
+    if session.macroDirty then pcall(macro.refresh) end
+    session.spend("macro after a quest log event", before)
   end)
 end
 
@@ -3188,6 +3549,42 @@ local function routeCommand(arg)
     routeStop()
     history().routeState = nil
     say(T("route cleared."))
+  elseif arg == "list" or arg == "lista" or arg:find("^map") or arg:find("^mapa") then
+    local route = routeData()
+    if not route then
+      say(T(NO_ROUTE_HELP))
+      return
+    end
+    local function zoneOf(point)
+      local info = C_Map and try(C_Map.GetMapInfo, point.m)
+      return info and plainText(info.name) or ("map " .. tostring(point.m))
+    end
+    local current = routeIndex or (history().routeState and history().routeState.id == route.createdAt and history().routeState.index) or 1
+    if arg == "list" or arg == "lista" then
+      say(string.format(T("route \"%s\": %d stops."), tostring(route.title), #route.points))
+      for i, point in ipairs(route.points) do
+        say(string.format(T("%s %s (%s %.1f, %.1f)"), i == current and ">>" or "  ", tostring(point.label), zoneOf(point), point.x, point.y))
+      end
+      pcall(remind.planNotes, route)
+      return
+    end
+    -- "/scout route map [n]": the world map on that stop's zone, whichever stop it is.
+    local wanted = arg:match("%d+")
+    local point = route.points[tonumber(wanted) or current]
+    if not point then
+      say(string.format(T("there is no stop %s: the route has %d."), tostring(wanted), #route.points))
+      return
+    end
+    if OpenWorldMap then
+      pcall(OpenWorldMap, point.m)
+    elseif ToggleWorldMap and WorldMapFrame and not WorldMapFrame:IsShown() then
+      pcall(ToggleWorldMap)
+    end
+    if WorldMapFrame and WorldMapFrame.SetMapID then pcall(WorldMapFrame.SetMapID, WorldMapFrame, point.m) end
+    -- A stop already passed has no pin left: put one back so it shows on the map.
+    local index = tonumber(wanted) or current
+    if not routeUids[index] and TomTom and TomTom.AddWaypoint then routeAddWaypoint(index, false) end
+    say(string.format(T("world map opened on %s (%s %.1f, %.1f)."), tostring(point.label), zoneOf(point), point.x, point.y))
   elseif arg == "next" and routeIndex then
     routeRemoveWaypoint(routeIndex)
     routeGoTo(routeIndex + 1)
@@ -3290,6 +3687,10 @@ function share.onMessage(text, channel, sender)
     if send then try(send, share.PREFIX, "Q2\t" .. share.readyLine(), channel) end
   elseif fields[1] == "Q2" and fields[2] then
     say(fields[2])
+  elseif fields[1] == "P1" then
+    share.onPrereqAsk(fields, who, channel)
+  elseif fields[1] == "P2" and fields[3] and fields[2] == UnitName("player") then
+    say(fields[3])
   elseif fields[1] == "R2" then
     local incoming = session.shareIn[who]
     local index, m, x, y = tonumber(fields[3]), tonumber(fields[4]), tonumber(fields[5]), tonumber(fields[6])
@@ -3331,6 +3732,196 @@ function share.command(arg)
   end
 end
 
+-- Quest sharing blocked by a missing prerequisite. The game only tells the sharer
+-- "<name> has not completed all of the prerequisite quests", so the sharer's addon sends the
+-- quest to the group ("P1"); the member it was meant for works out, from their own completed
+-- quests and Questie's chains, which earlier quests they still need and where the first ones
+-- start, prints it, and answers the sharer with one line ("P2").
+share.PUSH_WINDOW = 15  -- seconds a push stays the quest behind the next failure message
+
+-- The last pushes and the system lines right after them, kept in TrailScoutHistory.shareLog so a
+-- share that showed nothing can be looked at after a /reload.
+function share.log(entry)
+  local h = history()
+  h.shareLog = h.shareLog or {}
+  entry.at = date("%Y-%m-%d %H:%M:%S")
+  h.shareLog[#h.shareLog + 1] = entry
+  while #h.shareLog > 12 do table.remove(h.shareLog, 1) end
+end
+
+-- The quest being shared. Clients differ: C_QuestLog.GetSelectedQuest can be missing or give
+-- 0, and the log index can come as the argument or from the selection, so every way is tried.
+function share.onPush(index)
+  local function positive(v) v = tonumber(plain(v)); return v and v > 0 and v or nil end
+  local id = C_QuestLog and C_QuestLog.GetSelectedQuest and positive(try(C_QuestLog.GetSelectedQuest))
+  local logIndex = positive(index) or (GetQuestLogSelection and positive(try(GetQuestLogSelection)))
+  if not id and logIndex and C_QuestLog and C_QuestLog.GetInfo then
+    local info = try(C_QuestLog.GetInfo, logIndex)
+    id = type(info) == "table" and positive(info.questID) or nil
+  end
+  if not id and logIndex and GetQuestLogTitle then id = positive(select(8, try(GetQuestLogTitle, logIndex))) end
+  share.log({ push = id or false, index = logIndex or false })
+  if id then session.pushed = { id = id, at = GetTime() } end
+end
+
+if hooksecurefunc and QuestLogPushQuest then pcall(hooksecurefunc, "QuestLogPushQuest", share.onPush) end
+
+-- Lua patterns for the failure message: the client's own strings first, then the English and
+-- Spanish texts in case this build names its string differently.
+share.PREREQ_STRINGS = { "ERR_QUEST_PUSH_PREREQUISITE_TO_RECIPIENT_S", "ERR_QUEST_PUSH_PREREQUISITE_S" }
+function share.prereqPatterns()
+  local out = {}
+  for _, key in ipairs(share.PREREQ_STRINGS) do
+    local text = _G[key]
+    if type(text) == "string" and text:find("%s", 1, true) then
+      local pattern = text:gsub("[%%%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%s", "(.+)", 1)
+      out[#out + 1] = "^" .. pattern
+    end
+  end
+  out[#out + 1] = "^(.-) has not completed all"
+  out[#out + 1] = "^(.-) todav\195\173a no ha completado todas las misiones requeridas"
+  return out
+end
+
+-- Which earlier quests of a chain this character still needs. Returns the quests to start
+-- with (missing ones whose own prerequisites are done or in the log), in chain order, and how
+-- many quests are missing in all. "done" maps quest IDs to true; nil reads this character's
+-- completed quests and quest log.
+function share.missingPrereqs(questID, done)
+  local db = questieModule("QuestieDB")
+  if not (db and db.QueryQuestSingle) then return nil end
+  local inLog = {}
+  if not done then
+    done = {}
+    for _, id in ipairs(getCompletedQuests()) do done[id] = true end
+    for _, q in ipairs(getQuestLog()) do if q.id then inLog[q.id] = true end end
+  end
+  local player = questieModule("QuestiePlayer")
+  local function forUs(id)  -- the Horde or Alliance copy of a quest, whichever fits this character
+    local races = try(db.QueryQuestSingle, id, "requiredRaces")
+    if not (races and races ~= 0 and player and player.HasRequiredRace) then return true end
+    return try(player.HasRequiredRace, races) ~= false
+  end
+  local starts, seen, missing = {}, {}, 0
+  local function visit(id, depth)
+    if seen[id] or depth > 25 then return end
+    seen[id] = true
+    if done[id] then return end
+    missing = missing + 1
+    if inLog[id] and depth > 0 then
+      starts[#starts + 1] = { id = id, inLog = true }
+      return
+    end
+    local before = #starts
+    local group = try(db.QueryQuestSingle, id, "preQuestGroup")
+    for _, pre in ipairs(type(group) == "table" and group or {}) do visit(pre, depth + 1) end
+    -- Any one of preQuestSingle is enough: follow one that fits the character, unless one is done.
+    local single = try(db.QueryQuestSingle, id, "preQuestSingle")
+    if type(single) == "table" and #single > 0 then
+      local met
+      for _, pre in ipairs(single) do if done[pre] then met = true end end
+      if not met then
+        for _, pre in ipairs(single) do
+          if forUs(pre) then visit(pre, depth + 1); break end
+        end
+      end
+    end
+    if #starts == before and depth > 0 then starts[#starts + 1] = { id = id } end
+  end
+  visit(questID, 0)
+  missing = math.max(missing - 1, 0)  -- the shared quest itself is not missing
+  return starts, missing
+end
+
+-- "Title (id) - NPC, Zone 45.2, 30.1" for where a quest starts.
+function share.startLine(questID)
+  local db = questieModule("QuestieDB")
+  local title = questTitle(db, questID)
+  local starters = db and try(db.QueryQuestSingle, questID, "startedBy")
+  local entries = {}
+  if type(starters) == "table" then
+    for _, id in pairs(type(starters[1]) == "table" and starters[1] or {}) do entries[#entries + 1] = questieEntry(db, "npc", id) end
+    for _, id in pairs(type(starters[2]) == "table" and starters[2] or {}) do entries[#entries + 1] = questieEntry(db, "object", id) end
+  end
+  local point = spawnPoint(entries)
+  if point then
+    local info = C_Map and try(C_Map.GetMapInfo, point.m)
+    return string.format("%s (%d) - %s, %s %.1f, %.1f", title, questID, point.name, info and info.name or "?", point.x, point.y)
+  end
+  local item = type(starters) == "table" and type(starters[3]) == "table" and starters[3][1]
+  local itemName = item and db.QueryItemSingle and try(db.QueryItemSingle, item, "name")
+  if itemName then return string.format(T("%s (%d) - starts from the item %s"), title, questID, itemName) end
+  return string.format("%s (%d)", title, questID)
+end
+
+-- What to start with, one entry per line; at most three.
+function share.startLines(starts)
+  local lines = {}
+  for i = 1, math.min(#starts, 3) do
+    local s = starts[i]
+    lines[#lines + 1] = s.inLog
+      and string.format(T("%s (%d): already in your log, finish it"), questTitle(questieModule("QuestieDB"), s.id), s.id)
+      or share.startLine(s.id)
+  end
+  return lines
+end
+
+-- A system message on the sharer's side.
+function share.onSystem(text)
+  text = plainText(text)  -- chat text can be restricted ("secret") on this client
+  if not text then return end
+  if session.pushed and GetTime() - session.pushed.at <= share.PUSH_WINDOW then share.log({ system = text }) end
+  local who
+  for _, pattern in ipairs(share.prereqPatterns()) do
+    who = text:match(pattern)
+    if who then break end
+  end
+  if not who then return end
+  -- No push seen (another addon shared through its own copy of the function): the quest log
+  -- selection is the next best guess.
+  if not (session.pushed and GetTime() - session.pushed.at <= share.PUSH_WINDOW) then share.onPush() end
+  local pushed = session.pushed
+  if not (pushed and GetTime() - pushed.at <= share.PUSH_WINDOW) then return end
+  who = who:match("^%s*(.-)%s*$")
+  local db = questieModule("QuestieDB")
+  local title = questTitle(db, pushed.id)
+  say(string.format(T("%s cannot take %s yet: an earlier quest of the chain is missing."), who, title))
+  -- Without their quest history, show the quest right before this one and where the chain begins.
+  local starts = share.missingPrereqs(pushed.id, {})
+  local group = db and try(db.QueryQuestSingle, pushed.id, "preQuestGroup")
+  local single = db and try(db.QueryQuestSingle, pushed.id, "preQuestSingle")
+  local direct = (type(group) == "table" and group[1]) or (type(single) == "table" and single[1])
+  if direct then say("  " .. T("quest before it:") .. " " .. share.startLine(direct)) end
+  if starts and starts[1] and starts[1].id ~= direct then
+    say("  " .. T("the chain begins at:") .. " " .. share.startLine(starts[1].id))
+  end
+  local channel = share.channel()
+  local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+  if channel and send then try(send, share.PREFIX, "P1\t" .. pushed.id .. "\t" .. who, channel) end
+end
+
+-- "P1": a quest shared with us failed. Only the member it was meant for answers.
+function share.onPrereqAsk(fields, sender, channel)
+  local questID, target = tonumber(fields[2]), fields[3]
+  local me = UnitName("player")
+  if not (questID and target and (target == me or (target:match("^[^-]+") == me))) then return end
+  local starts, missing = share.missingPrereqs(questID)
+  if not starts then return end
+  local title = questTitle(questieModule("QuestieDB"), questID)
+  local lines = share.startLines(starts)
+  if #lines == 0 then
+    say(string.format(T("%s tried to share %s with you; Questie finds no missing earlier quest (another requirement may block it)."), sender, title))
+    return
+  end
+  say(string.format(T("%s tried to share %s with you. Earlier quests missing: %d. Start with:"), sender, title, missing))
+  for _, line in ipairs(lines) do say("  " .. line) end
+  local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
+  if send then
+    local reply = string.format(T("%s: %d earlier quests missing for %s. Starts with %s"), me, missing, title, lines[1])
+    try(send, share.PREFIX, "P2\t" .. sender .. "\t" .. share.clip(reply, 230), channel)
+  end
+end
+
 SLASH_TRAILSCOUTWHERE1 = "/whereis"
 SLASH_TRAILSCOUTWHERE2 = "/where"
 SLASH_TRAILSCOUTWHERE3 = "/donde"  -- former name, kept so old habits still work
@@ -3344,6 +3935,7 @@ local ALERT_LIMITS = {
   freeSlots = 2,        -- free bag slots at or below this
   durability = 25,      -- lowest equipped item durability (percent) below this
   questsLeft = 3,       -- free quest log entries at or below this
+  pause = 5,            -- seconds between two checks, however many events ask for one
   projectileClass = 6,  -- item class ID of arrows and bullets
   -- Pet food: warned at a vendor that sells it when the bags hold fewer than this. The game
   -- does not say what an item feeds, so the vendor foods of each diet are listed (Classic's
@@ -3599,6 +4191,38 @@ function remind.class(class, inCombat, dead)
   end
 end
 
+-- A route written by the offline tools can carry the rest of the plan: notes (what to buy
+-- and how many) and the talents to take next, in order.
+function remind.planNotes(route)
+  for _, note in ipairs(type(route.notes) == "table" and route.notes or {}) do
+    say(string.format(T("plan note: %s"), tostring(note)))
+  end
+  local planned = unspentTalentPoints() > 0 and remind.planTalent()
+  if planned then say(string.format(T("plan note: %s"), string.format(T("talent point goes into %s"), planned))) end
+end
+
+-- The first talent of the plan that can still take a point, read from the last snapshot of
+-- the talent tree. A name the tree does not have is skipped: the plan may be for another
+-- client language.
+function remind.planTalent()
+  local route = routeData()
+  local wanted = route and type(route.talents) == "table" and route.talents or {}
+  if #wanted == 0 then return nil end
+  local nodes = {}
+  for _, tree in ipairs((TrailScoutDB and TrailScoutDB.talents and TrailScoutDB.talents.trees) or {}) do
+    for _, n in ipairs(tree.nodes or {}) do
+      if n.name then nodes[tostring(n.name):lower()] = n end
+    end
+  end
+  for _, name in ipairs(wanted) do
+    local n = nodes[tostring(name):lower()]
+    if n and (tonumber(n.rank) or 0) < (tonumber(n.max) or 0) and (n.open or n.canBuy) then
+      return string.format("%s (%d/%d)", tostring(n.name), tonumber(n.rank) or 0, tonumber(n.max) or 0)
+    end
+  end
+  return nil
+end
+
 -- A quest that lets the player pick a reward: say which one is the upgrade, or, when none
 -- is, which sells for the most. Shares the loot advice switch.
 function remind.questReward(attempt)
@@ -3745,24 +4369,31 @@ local function checkAlerts()
   pcall(remind.class, class, inCombat, dead)
 
   local points = unspentTalentPoints()
+  local planned = points > 0 and remind.planTalent()
   alert("talents", points > 0 and not inCombat and not dead,
-    string.format(T("%d unspent talent point(s): open the talent window."), points))
+    planned and string.format(T("%d unspent talent point(s): your plan says %s."), points, planned)
+      or string.format(T("%d unspent talent point(s): open the talent window."), points))
 
   -- Quest log close to its cap, once per time it fills up, naming the gray quests: those
   -- pay the least and are the ones to drop.
   pcall(function()
     local size = getQuestLogSize()
     if not (size.count and size.max) then return end
+    local full = size.max - size.count <= ALERT_LIMITS.questsLeft and not inCombat
+    -- Reading the whole quest log is costly and this check runs often: the gray quests are
+    -- only looked up for the one time the warning is going to be printed.
     local grays = {}
-    local range = try(GetQuestGreenRange, "player") or 8
-    for _, quest in ipairs(getQuestLog()) do
-      if quest.title and type(quest.level) == "number" and not quest.complete
-          and quest.level > 0 and quest.level + range < UnitLevel("player") and #grays < 4 then
-        grays[#grays + 1] = quest.title
+    if full and not alertState.questLog then
+      local range = try(GetQuestGreenRange, "player") or 8
+      for _, quest in ipairs(getQuestLog()) do
+        if quest.title and type(quest.level) == "number" and not quest.complete
+            and quest.level > 0 and quest.level + range < UnitLevel("player") and #grays < 4 then
+          grays[#grays + 1] = quest.title
+        end
       end
     end
     local hint = #grays > 0 and string.format(T(" Low-level quests you could drop: %s."), table.concat(grays, ", ")) or ""
-    alert("questLog", size.max - size.count <= ALERT_LIMITS.questsLeft and not inCombat,
+    alert("questLog", full,
       string.format(T("Quest log almost full (%d/%d).%s"), size.count, size.max, hint), true)
   end)
 
@@ -3773,16 +4404,22 @@ local function checkAlerts()
     string.format(T("Gear at %d%% durability: repair."), u.lowestDurability))
 end
 
--- Bag and unit events come in bursts; run one check a second after the last one.
+-- Bag and unit events come in bursts, and some never stop (a hunter's pet sends its
+-- happiness about every second): one check a second after the first event, and never two
+-- within ALERT_LIMITS.pause seconds.
 local alertPending = false
 scheduleAlerts = function()
   if alertPending then return end
   alertPending = true
   local function run()
     alertPending = false
+    session.alertsAt = GetTime()
+    local before = session.kb()
     pcall(checkAlerts)
+    session.spend("alerts", before)
   end
-  if C_Timer and C_Timer.After then C_Timer.After(1, run) else run() end
+  local wait = ALERT_LIMITS.pause - (GetTime() - (session.alertsAt or -ALERT_LIMITS.pause))
+  if C_Timer and C_Timer.After then C_Timer.After(math.max(1, wait), run) else run() end
 end
 
 local function alertsCommand(arg)
@@ -3803,7 +4440,165 @@ local function alertsCommand(arg)
   end
 end
 
-local function addonsCommand()
+-- "/scout addons" lives on this table (addonLoad.command) to stay under the limit of locals.
+-- Addon load report ("/scout addons load"): which addons cost the most, to find the one that
+-- makes a client slow. Loaded addons are sampled twice, `seconds` apart. Memory and how fast it
+-- grows are always there: an addon that allocates a lot keeps the garbage collector busy.
+-- CPU time needs the scriptProfile CVar (off by default, it slows the game while on) or the
+-- client's own C_AddOnProfiler, on clients that have it. The result is printed, put in the copy
+-- box so it can be pasted to someone else, and kept in TrailScoutHistory.addonLoad.
+local addonLoad = { seconds = 30, keep = 40, shown = 8 }
+
+function addonLoad.sample()
+  try(UpdateAddOnMemoryUsage)
+  local profiling = tostring(try(GetCVar, "scriptProfile")) == "1"
+  if profiling then try(UpdateAddOnCPUUsage) end
+  local metric = C_AddOnProfiler and C_AddOnProfiler.GetAddOnMetric
+  local kinds = Enum and Enum.AddOnProfilerMetric
+  local out = { at = GetTime(), profiling = profiling, addons = {} }
+  for _, a in ipairs(addonList()) do
+    if a.loaded then
+      local row = { mem = tonumber(try(GetAddOnMemoryUsage, a.name)) or 0 }
+      if profiling then row.cpu = tonumber(try(GetAddOnCPUUsage, a.name)) end
+      if metric and kinds then
+        row.frame = tonumber(try(metric, a.name, kinds.RecentAverageTime))
+        row.peak = tonumber(try(metric, a.name, kinds.PeakTime))
+      end
+      out.addons[a.name] = row
+    end
+  end
+  return out
+end
+
+-- One addon as text: "Details: 12.3 MB, 45.0 KB/s, CPU 3.2 ms/s" (size, allocated per second).
+function addonLoad.line(row)
+  local parts = { string.format("%.1f MB", row.mem / 1024), string.format("%.1f KB/s", row.grow) }
+  if row.cpu then parts[#parts + 1] = string.format("CPU %.1f ms/s", row.cpu) end
+  if row.frame then parts[#parts + 1] = string.format("%.2f ms/frame", row.frame) end
+  if row.peak then parts[#parts + 1] = string.format("peak %.1f ms", row.peak) end
+  return row.name .. ": " .. table.concat(parts, ", ")
+end
+
+-- Memory goes up as an addon allocates and drops when the garbage collector runs, so the
+-- difference between two readings 30 seconds apart says little (it is often negative). Read
+-- every second, the rises alone add up to what the addon allocated: that is its real churn.
+function addonLoad.tick()
+  local watch = addonLoad.watch
+  if not watch then return end
+  try(UpdateAddOnMemoryUsage)
+  for name, last in pairs(watch.mem) do
+    local now = tonumber(try(GetAddOnMemoryUsage, name)) or last
+    if now > last then watch.alloc[name] = watch.alloc[name] + (now - last) end
+    watch.mem[name] = now
+  end
+end
+
+function addonLoad.finish(first)
+  addonLoad.running = nil
+  if addonLoad.ticker then addonLoad.ticker:Cancel(); addonLoad.ticker = nil end
+  addonLoad.tick()
+  local alloc = addonLoad.watch and addonLoad.watch.alloc or {}
+  addonLoad.watch = nil
+  local second = addonLoad.sample()
+  local seconds = math.max(1, second.at - first.at)
+  local rows, total, hasFrame = {}, 0, false
+  for name, now in pairs(second.addons) do
+    local before = first.addons[name] or now
+    local row = { name = name, mem = math.floor(now.mem + 0.5),
+                  grow = math.floor((alloc[name] or math.max(0, now.mem - before.mem)) / seconds * 10 + 0.5) / 10 }
+    if now.cpu and before.cpu then row.cpu = math.floor((now.cpu - before.cpu) / seconds * 10 + 0.5) / 10 end
+    if now.frame then row.frame = math.floor(now.frame * 100 + 0.5) / 100; hasFrame = true end
+    if now.peak then row.peak = math.floor(now.peak * 10 + 0.5) / 10 end
+    total = total + now.mem
+    rows[#rows + 1] = row
+  end
+  -- Costliest first: CPU when the client measures it, else how fast memory grows.
+  local by = (second.profiling and first.profiling and "cpu") or (hasFrame and "frame") or "grow"
+  table.sort(rows, function(a, b)
+    local x, y = a[by] or 0, b[by] or 0
+    if x ~= y then return x > y end
+    if a.mem ~= b.mem then return a.mem > b.mem end
+    return a.name < b.name
+  end)
+  local loaded = #rows
+  while #rows > addonLoad.keep do rows[#rows] = nil end
+  local _, _, home, world = try(GetNetStats)
+  local report = { at = date("%Y-%m-%d %H:%M"), seconds = math.floor(seconds + 0.5), by = by,
+                   loaded = loaded, memory = math.floor(total + 0.5),
+                   fps = math.floor((tonumber(try(GetFramerate)) or 0) + 0.5),
+                   home = tonumber(home), world = tonumber(world),
+                   inCombat = try(InCombatLockdown) and true or false, addons = rows }
+  history().addonLoad = report
+
+  say(addonLoad.head(report))
+  for i, row in ipairs(rows) do
+    if i > addonLoad.shown then break end
+    say(i .. ". " .. addonLoad.line(row))
+  end
+  if by == "grow" then
+    say(T("no CPU numbers on this client yet: type /console scriptProfile 1, then /reload, and run it again. Turn it off afterwards (/console scriptProfile 0 and /reload): measuring slows the game."))
+  end
+  -- The report lands 30 seconds later, in the middle of whatever the player is doing: a box
+  -- that takes the keyboard would eat their keys, so it is opened from a link.
+  say(T("full report, ready to paste to someone:") .. " |cff71d5ff|Haddon:TrailScout:load|h[" .. T("Copy the report")
+    .. "]|h|r " .. T("(or /scout addons copy)"))
+end
+
+function addonLoad.head(report)
+  local by = report.by
+  return string.format(T("addon load over %d s: %d addons, %.1f MB, %d fps, sorted by %s."),
+    report.seconds or 0, report.loaded or 0, (report.memory or 0) / 1024, report.fps or 0,
+    T(by == "cpu" and "CPU time" or by == "frame" and "time per frame" or "memory allocated"))
+end
+
+-- "/scout addons copy" and the chat link: the last report, also one from an earlier session.
+function addonLoad.copy()
+  local report = TrailScoutHistory and TrailScoutHistory.addonLoad
+  if type(report) ~= "table" or type(report.addons) ~= "table" then
+    say(T("no addon load report yet: type /scout addons load."))
+    return
+  end
+  local text = { "TrailScout " .. (report.at or "") .. " " .. addonLoad.head(report) }
+  for i, row in ipairs(report.addons) do text[#text + 1] = i .. ". " .. addonLoad.line(row) end
+  showCopyBox(table.concat(text, " | "), "Addon load report (%d characters), already selected: just press Ctrl+C.")
+end
+session.copyAddonLoad = addonLoad.copy
+
+function addonLoad.start()
+  if addonLoad.running then
+    say(T("already measuring, wait for the report."))
+    return
+  end
+  if not (C_Timer and C_Timer.After) then
+    say(T("This client has no timers: the addon load cannot be measured."))
+    return
+  end
+  addonLoad.running = true
+  local first = addonLoad.sample()
+  local watch = { mem = {}, alloc = {} }
+  for name, row in pairs(first.addons) do watch.mem[name], watch.alloc[name] = row.mem, 0 end
+  addonLoad.watch = watch
+  if C_Timer.NewTicker then addonLoad.ticker = C_Timer.NewTicker(1, function() pcall(addonLoad.tick) end) end
+  say(string.format(T("measuring addon load for %d seconds. Keep playing as usual (a fight or a city is the best test)."), addonLoad.seconds))
+  C_Timer.After(addonLoad.seconds, function()
+    local ok, err = pcall(addonLoad.finish, first)
+    if not ok then
+      addonLoad.running, addonLoad.watch = nil, nil
+      if addonLoad.ticker then addonLoad.ticker:Cancel(); addonLoad.ticker = nil end
+      say(tostring(err))
+    end
+  end)
+end
+
+function addonLoad.command(arg)
+  if arg == "load" or arg == "perf" or arg == "carga" or arg == "lento" or arg == "slow" then
+    addonLoad.start()
+    return
+  end
+  if arg == "copy" or arg == "copiar" or arg == "report" or arg == "reporte" then
+    addonLoad.copy()
+    return
+  end
   local a = getAddons()
   say(string.format(T("%d addons loaded (of %d installed)."), #a.loaded, a.total))
   if #a.overlaps == 0 then
@@ -3825,11 +4620,11 @@ local HELP_LINES = {
   "/scout <shift-clicked item>: NEED or GREED verdict against what you wear.",
   "/scout weights: show or set the stat weights used for loot advice and tooltips.",
   "/scout alerts [on|off]: warnings for bags, durability, talent points, and ammo and pet for hunters.",
-  "/scout route [next|<n>|clear]: walk the loaded route, one TomTom waypoint per stop. /scout import <TSR1 line>: load the route an AI chat gave you.",
+  "/scout route [next|<n>|list|map <n>|clear]: walk the loaded route, one TomTom waypoint per stop; list prints every stop and map <n> opens the world map on one. /scout import <TSR1 line>: load the route an AI chat gave you.",
   "/scout share: sends the loaded route to your group; members with TrailScout take it with /scout share accept, everyone else sees the current stop in party chat.",
   "/scout ready: says in party chat what you are short of before a dungeon (gear, bags, supplies, drinks); members with TrailScout answer with theirs.",
   "/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it.",
-  "/scout addons: loaded addons that do the same job.",
+  "/scout addons: loaded addons that do the same job. /scout addons load: measures for 30 seconds which addons use the most memory and CPU, to find the one slowing the game; /scout addons copy opens the last report to copy.",
   "/scout config: a window with every switch and the full help (also on the minimap button).",
   "Privacy: the snapshot and the copy box include names of party members, friends, guild and communities. It stays on your computer until you paste or share it.",
 }
@@ -3933,7 +4728,7 @@ local HELP_TOPICS = {
   { "Find NPCs, objects and party members",
     "/whereis <name> finds the nearest NPC or world object with that name: how far it is, an arrow to it and a [Show on map] link. /whereis <party member> follows them. /whereis alone uses your target, /whereis map opens the map again and /whereis off removes the arrow. Needs Questie; TomTom adds the arrow." },
   { "Routes",
-    "/scout route walks a route stop by stop with waypoints. At a quest stop it tells you that you arrived and waits: type /scout route next when you are done. /scout route <number> jumps to a stop and /scout route clear removes it. A reload resumes where you were. To get a route, press \"Plan a route for me\" on the Start page, ask your AI chat and paste the TSR1 line it answers with; the offline tools can make one too. Needs TomTom, and Questie to place quest stops." },
+    "/scout route walks a route stop by stop with waypoints. At a quest stop it tells you that you arrived and waits: type /scout route next when you are done. /scout route <number> jumps to a stop, /scout route list prints every stop, /scout route map <number> opens the world map on a stop and /scout route clear removes the route. A reload resumes where you were. To get a route, press \"Plan a route for me\" on the Start page, ask your AI chat and paste the TSR1 line it answers with; the offline tools can make one too. Needs TomTom, and Questie to place quest stops." },
   { "Loot advice",
     "When a loot roll starts, chat says NEED or GREED for you, and every gear tooltip gets a line with how much better or worse the item is than what you wear. /scout <shift-clicked item> checks any item. It works from stat weights. Every class comes with a set for each of its roles (damage, healer, tank): pick yours with the buttons on the Settings page or /scout weights healer. They are TrailScout's estimates for leveling, so tune them there or with /scout weights whenever you know better." },
   { "Reminders",
@@ -3989,6 +4784,7 @@ local function helpText()
 end
 
 local function showOptionsPage(name)
+  if name == "route" and optionsFrame.refreshRoute then optionsFrame.refreshRoute() end
   for pageName, page in pairs(optionsFrame.pages) do page:SetShown(pageName == name) end
   optionsFrame.page = name
 end
@@ -4062,7 +4858,7 @@ local function buildOptions()
   end
 
   frame.pages = { start = CreateFrame("Frame", nil, frame), settings = CreateFrame("Frame", nil, frame),
-                  help = CreateFrame("Frame", nil, frame) }
+                  help = CreateFrame("Frame", nil, frame), route = CreateFrame("Frame", nil, frame) }
   for _, page in pairs(frame.pages) do
     page:SetPoint("TOPLEFT", 16, -76)
     page:SetPoint("BOTTOMRIGHT", -16, 16)
@@ -4073,7 +4869,9 @@ local function buildOptions()
   settingsTab:SetPoint("LEFT", startTab, "RIGHT", 6, 0)
   local helpTab = button(frame, T("Help"), 110, function() showOptionsPage("help") end)
   helpTab:SetPoint("LEFT", settingsTab, "RIGHT", 6, 0)
-  frame.tabs = { start = startTab, settings = settingsTab, help = helpTab }
+  local routeTab = button(frame, T("Route"), 110, function() showOptionsPage("route") end)
+  routeTab:SetPoint("LEFT", helpTab, "RIGHT", 6, 0)
+  frame.tabs = { start = startTab, settings = settingsTab, help = helpTab, route = routeTab }
 
   -- Start page: ask an AI without typing a command, and find things by name.
   local start = frame.pages.start
@@ -4225,7 +5023,7 @@ local function buildOptions()
     { "Copy summary", function() frame:Hide(); command("") end },
     { "Start route", function() routeCommand("") end },
     { "Clear route", function() routeCommand("clear") end },
-    { "Check my addons", function() addonsCommand() end },
+    { "Check my addons", function() addonLoad.command() end },
   }
   frame.actions = {}
   local previous
@@ -4250,6 +5048,86 @@ local function buildOptions()
   frame.helpText:SetText(helpText())
   content:SetHeight((frame.helpText.GetStringHeight and frame.helpText:GetStringHeight() or 0) + 20)
   if scroll.SetScrollChild then scroll:SetScrollChild(content) end
+
+  -- Route page: every stop of the loaded route as a row. Clicking a stop opens the world map
+  -- on it; "Go" makes it the current stop. The plan's notes sit under the list.
+  local routePage = frame.pages.route
+  frame.routeTitle = routePage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  frame.routeTitle:SetPoint("TOPLEFT", 0, 0)
+  frame.routeTitle:SetWidth(560)
+  frame.routeTitle:SetJustifyH("LEFT")
+  local routeScroll = make("ScrollFrame", "TrailScoutRouteScroll", routePage, "UIPanelScrollFrameTemplate")
+  routeScroll:SetPoint("TOPLEFT", 0, -38)
+  routeScroll:SetPoint("BOTTOMRIGHT", -26, 34)
+  local routeContent = CreateFrame("Frame", nil, routeScroll)
+  routeContent:SetSize(530, 10)
+  if routeScroll.SetScrollChild then routeScroll:SetScrollChild(routeContent) end
+  frame.routeNotes = routeContent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  frame.routeNotes:SetWidth(520)
+  frame.routeNotes:SetJustifyH("LEFT")
+  frame.routeRows = {}
+  local previousAction
+  for _, action in ipairs({ { "Follow route", "" }, { "Next stop", "next" }, { "Clear route", "clear" } }) do
+    local b = button(routePage, T(action[1]), 137, function()
+      routeCommand(action[2])
+      frame.refreshRoute()
+    end)
+    if previousAction then b:SetPoint("LEFT", previousAction, "RIGHT", 6, 0) else b:SetPoint("BOTTOMLEFT", 0, 4) end
+    previousAction = b
+  end
+
+  local function routeRow(i)
+    local row = frame.routeRows[i]
+    if row then return row end
+    row = make("Button", nil, routeContent)
+    row:SetSize(456, 20)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * 22)
+    row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.label:SetPoint("LEFT", 2, 0)
+    row.label:SetWidth(452)
+    row.label:SetJustifyH("LEFT")
+    if row.label.SetWordWrap then row.label:SetWordWrap(false) end
+    if row.SetHighlightTexture then pcall(row.SetHighlightTexture, row, "Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD") end
+    row:SetScript("OnClick", function() routeCommand("map " .. i) end)
+    row.go = button(routeContent, T("Go"), 60, function()
+      routeCommand(tostring(i))
+      frame.refreshRoute()
+    end)
+    row.go:SetPoint("LEFT", row, "RIGHT", 6, 0)
+    frame.routeRows[i] = row
+    return row
+  end
+
+  frame.refreshRoute = function()
+    local route = routeData()
+    local points = route and route.points or {}
+    local state = history().routeState
+    local current = routeIndex or (route and state and state.id == route.createdAt and state.index) or nil
+    frame.routeTitle:SetText(route and (tostring(route.title) .. "\n|cff9d9d9d"
+      .. T("Click a stop to see it on the world map. Go makes it the current stop.") .. "|r") or T(NO_ROUTE_HELP))
+    for i, point in ipairs(points) do
+      local row = routeRow(i)
+      local color = (i == current and "|cff40ff40") or (current and i < current and "|cff808080") or "|cffffffff"
+      row.label:SetText(color .. (i == current and ">> " or "") .. tostring(point.label) .. "|r")
+      row:Show()
+      row.go:Show()
+    end
+    for i = #points + 1, #frame.routeRows do
+      frame.routeRows[i]:Hide()
+      frame.routeRows[i].go:Hide()
+    end
+    local notes = {}
+    for _, note in ipairs(route and type(route.notes) == "table" and route.notes or {}) do
+      notes[#notes + 1] = "- " .. tostring(note)
+    end
+    local planned = route and remind.planTalent()
+    if planned then notes[#notes + 1] = "- " .. string.format(T("talent point goes into %s"), planned) end
+    frame.routeNotes:ClearAllPoints()
+    frame.routeNotes:SetPoint("TOPLEFT", 0, -#points * 22 - 10)
+    frame.routeNotes:SetText(table.concat(notes, "\n"))
+    routeContent:SetHeight(#points * 22 + 20 + (frame.routeNotes.GetStringHeight and frame.routeNotes:GetStringHeight() or 0))
+  end
+  remind.onRoute = function() if frame:IsShown() and frame.page == "route" then frame.refreshRoute() end end
 
   frame:Hide()
   return frame
@@ -4423,8 +5301,9 @@ command = function(msg)
     toggleOptions("help")
     return
   end
-  if lower == "addons" then
-    addonsCommand()
+  local addonsArg = lower:match("^addons%s*(.*)$")
+  if addonsArg then
+    addonLoad.command(addonsArg)
     return
   end
   local routeLine = msg:match("^[Ii]mport%a*%s+(.+)$") or (msg:upper():find("^TSR1") and msg)
