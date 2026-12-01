@@ -622,6 +622,18 @@ def npc_level(npc):
     return str(lo) if lo == hi or hi is None else f"{lo}-{hi}"
 
 
+def quests_of_npc(Q, nid):
+    """IDs of the quests an NPC starts or ends, lowest first (indexed once per database)."""
+    index = Q.get("_npc_quests")
+    if index is None:
+        index = {}
+        for qid, quest in Q["quests"].items():
+            for npc in set(quest.get("start_npcs") or []) | set(quest.get("end_npcs") or []):
+                index.setdefault(npc, []).append(qid)
+        Q["_npc_quests"] = index
+    return sorted(index.get(nid, []))
+
+
 def objective_targets(Q, q):
     """Expand a quest's objectives into targets with their spawn points.
 
@@ -629,6 +641,9 @@ def objective_targets(Q, q):
       {"kind": "mob"|"object"|"item", "id", "label",
        "sources": [{"kind": "npc"|"obj", "id", "label", "level", "elite", "drop"}],
        "points": {zone: [(x, y), ...]}}
+    An item source with no drop rate that is a quest NPC carries "gives": the IDs of that
+    NPC's other quests. Such an NPC hands the item out (for a repeatable quest, a favour);
+    it is not killed for it.
     """
     out = []
 
@@ -664,7 +679,12 @@ def objective_targets(Q, q):
         points, sources = {}, []
         for nid in item.get("npcs") or []:
             add_points(points, "npc", nid)
-            sources.append(npc_source(nid, rates.get(nid)))
+            source = npc_source(nid, rates.get(nid))
+            if source["drop"] is None:
+                theirs = [other for other in quests_of_npc(Q, nid) if other != q.get("id")]
+                if theirs:
+                    source["gives"] = theirs
+            sources.append(source)
         for oid in item.get("objects") or []:
             add_points(points, "obj", oid)
             sources.append({"kind": "obj", "id": oid, "label": object_name(Q, oid)})
@@ -705,6 +725,8 @@ def fmt_source(s):
         return f"{s['label']} (object)"
     if s["kind"] == "vendor":
         return f"{s['label']} (vendor)"
+    if s.get("gives"):
+        return f"{s['label']} (hands it out, not a drop)"
     txt = f"{s['label']} lvl {s['level']}"
     if s.get("elite"):
         txt += " ELITE"

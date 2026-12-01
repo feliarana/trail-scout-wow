@@ -3,6 +3,15 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## Unreleased
+
+- Offline tools: an objective item that a quest NPC hands out is no longer shown as a drop.
+  `tools/guide.py` says so and names that NPC's other quests with what they ask for (the fish
+  of Catch of the Day come from a repeatable quest that wants shellfish), and the
+  XP-per-minute estimate stops counting kills for it.
+- `AGENTS.md` has a section on saying how something is done: read what the tools print, check
+  numbers, look it up in a named Forever source, and say so when no source has it.
+
 ## TrailScout 1.12.2
 
 - `/whereis map` after following a party member opens the map on them: the last place was

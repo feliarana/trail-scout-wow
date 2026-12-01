@@ -71,6 +71,12 @@ def show(Q, qid, level, here=None, seen=None, client_xp=None):
         if t["kind"] != "mob" or len(t["sources"]) > 1:
             for s in drops[:MAX_SOURCES]:
                 print(f"    from: {fmt_source(s)}")
+                # The NPC is not killed for it: name the quests of theirs that may pay it out.
+                for other in (s.get("gives") or [])[:3]:
+                    asks = ", ".join(t2["label"] for t2 in objective_targets(Q, dict(Q["quests"][other], id=other)))
+                    print(f"      their quest [{other}] {quest_name(Q, other)}"
+                          + (f": asks for {asks}" if asks else "")
+                          + " — how it is handed over is not in the database: check in game")
             if len(drops) > MAX_SOURCES:
                 print(f"    … and {len(drops) - MAX_SOURCES} more sources")
             if vendors:
