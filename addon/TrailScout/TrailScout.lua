@@ -460,6 +460,17 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Addon load report (%d characters), already selected: just press Ctrl+C."] = "Reporte de carga de addons (%d caracteres), ya seleccionado: solo presiona Ctrl+C."
   L["full report, ready to paste to someone:"] = "reporte completo, listo para pegárselo a alguien:"
   L["Copy the report"] = "Copiar el reporte"
+  L["%.2f ms/frame"] = "%.2f ms/cuadro"
+  L["peak %.1f ms"] = "pico %.1f ms"
+  L["Playing in a group"] = "Jugar en grupo"
+  L["/scout share sends the loaded route to your party: members with TrailScout take it with /scout share accept, everyone else reads the current stop in party chat. /scout ready says in party chat what you are short of before a dungeon. When sharing a quest fails because the other player is missing an earlier one, chat says which quest that is and where its chain starts."] =
+    "/scout share le envía la ruta cargada a tu grupo: los miembros con TrailScout la toman con /scout share accept, y los demás leen la parada actual en el chat del grupo. /scout ready dice en el chat del grupo qué te falta antes de una mazmorra. Cuando compartir una misión falla porque al otro jugador le falta una anterior, el chat dice cuál es esa misión y dónde empieza su cadena."
+  L["The Scout macro"] = "La macro Scout"
+  L["/scout macro writes a macro named Scout that targets the mobs of your open quests near you, marks the one it finds and attacks. Drag it to a bar once: it keeps itself up to date as your quests and position change. /scout macro noattack only targets and marks, /scout macro off stops updating it."] =
+    "/scout macro escribe una macro llamada Scout que selecciona a los enemigos de tus misiones abiertas que tienes cerca, marca al que encuentra y ataca. Arrástrala a una barra una sola vez: se actualiza sola cuando cambian tus misiones y tu posición. /scout macro noattack solo selecciona y marca, /scout macro off deja de actualizarla."
+  L["Your abilities, and a slow game"] = "Tus habilidades, y un juego lento"
+  L["The Tools page of this window has a button for each of these, and shows the answer in a box you can copy. /scout abilities lists what you have learned: each ability with its highest rank, and your professions with their level. /scout addons load watches every addon for 30 seconds and ranks them by what they cost, to find the one slowing the game; /scout addons copy opens the last report to paste to someone."] =
+    "La página Herramientas de esta ventana tiene un botón para cada una de estas cosas y muestra la respuesta en un cuadro que puedes copiar. /scout abilities lista lo que tienes aprendido: cada habilidad con su rango más alto, y tus profesiones con su nivel. /scout addons load observa cada addon durante 30 segundos y los ordena por lo que cuestan, para encontrar el que pone lento el juego; /scout addons copy abre el último reporte para pegárselo a alguien."
   L["Tools"] = "Herramientas"
   L["My abilities"] = "Mis habilidades"
   L["Last addon report"] = "Último reporte"
@@ -2902,6 +2913,11 @@ local function partyUnitByName(query)
   end
 end
 
+-- The last place /whereis found, for "/whereis map". Declared here because following a party
+-- member updates it too: declared further down, that write went to a global by mistake and
+-- "/whereis map" never opened on the party member.
+local lastWhere
+
 -- Re-point the arrow at a moving party member every 2 seconds.
 local function followPartyMember(unit, name)
   local last
@@ -2930,7 +2946,6 @@ end
 -- "Show on map": the last place /whereis found, opened on the world map so a far target can
 -- be judged at a glance. Reached by a clickable chat link (an "addon:" hyperlink, delivered
 -- by the client through the SetItemRef event) or by "/whereis map".
-local lastWhere
 local MAP_LINK = "addon:TrailScout:map"
 
 local function showOnMap()
@@ -4593,8 +4608,8 @@ end
 function addonLoad.line(row)
   local parts = { string.format("%.1f MB", row.mem / 1024), string.format("%.1f KB/s", row.grow) }
   if row.cpu then parts[#parts + 1] = string.format("CPU %.1f ms/s", row.cpu) end
-  if row.frame then parts[#parts + 1] = string.format("%.2f ms/frame", row.frame) end
-  if row.peak then parts[#parts + 1] = string.format("peak %.1f ms", row.peak) end
+  if row.frame then parts[#parts + 1] = string.format(T("%.2f ms/frame"), row.frame) end
+  if row.peak then parts[#parts + 1] = string.format(T("peak %.1f ms"), row.peak) end
   return row.name .. ": " .. table.concat(parts, ", ")
 end
 
@@ -4868,6 +4883,12 @@ local HELP_TOPICS = {
     "A warning on screen and a sound when your bags are almost full, your gear is about to break or you have a talent point to spend. Hunters also get low ammo and a dead, missing or unhappy pet. Each reminder repeats every five minutes while it lasts and can be switched off on the Settings page." },
   { "What is saved, and privacy",
     "The snapshot also keeps your XP pace, deaths, dungeon runs, known flight paths, recipes and where you accepted each quest. It includes the names of your party members, friends, guild and communities. Everything stays on your computer until you paste or share it: the addon cannot use the internet." },
+  { "Playing in a group",
+    "/scout share sends the loaded route to your party: members with TrailScout take it with /scout share accept, everyone else reads the current stop in party chat. /scout ready says in party chat what you are short of before a dungeon. When sharing a quest fails because the other player is missing an earlier one, chat says which quest that is and where its chain starts." },
+  { "The Scout macro",
+    "/scout macro writes a macro named Scout that targets the mobs of your open quests near you, marks the one it finds and attacks. Drag it to a bar once: it keeps itself up to date as your quests and position change. /scout macro noattack only targets and marks, /scout macro off stops updating it." },
+  { "Your abilities, and a slow game",
+    "The Tools page of this window has a button for each of these, and shows the answer in a box you can copy. /scout abilities lists what you have learned: each ability with its highest rank, and your professions with their level. /scout addons load watches every addon for 30 seconds and ranks them by what they cost, to find the one slowing the game; /scout addons copy opens the last report to paste to someone." },
   { "Other addons",
     "Questie and TomTom are optional and only used by /whereis and /scout route. /scout addons lists addons you have that do the same job twice. The offline tools can also read Syndicator (bank and mail) and Auctionator (prices)." },
 }

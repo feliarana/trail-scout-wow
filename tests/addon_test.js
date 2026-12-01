@@ -882,6 +882,45 @@ test("/whereis: finds an NPC, sets the arrow and offers the map", () => {
   `);
 });
 
+test("/whereis <party member>: the arrow follows them, the map opens on them, and it stops when they leave", () => {
+  withAddon(ONE_ITEM + `
+    STUB.installTomTom()
+    STUB.units.party1 = { name = "Porla" }
+    STUB.x, STUB.y = 0.40, 0.60
+  `, LOGIN + `
+    login()
+    SlashCmdList.TRAILSCOUTWHERE("porl")
+    assert(STUB.arrow == "Porla", "no arrow on the party member: " .. tostring(STUB.arrow))
+    local first
+    for _, w in pairs(STUB.waypoints) do first = w end
+    assert(math.abs(first.x - 0.40) < 0.001 and math.abs(first.y - 0.60) < 0.001, "arrow not where they stand")
+
+    -- A step does not move the arrow; a real move does, within two seconds.
+    STUB.x = 0.401
+    STUB.advance(3)
+    local count = 0
+    for _ in pairs(STUB.waypoints) do count = count + 1 end
+    assert(count == 1, "the arrow was replaced for a step")
+    STUB.x, STUB.y = 0.55, 0.20
+    STUB.advance(3)
+    local moved
+    for _, w in pairs(STUB.waypoints) do moved = w end
+    assert(math.abs(moved.x - 0.55) < 0.001 and math.abs(moved.y - 0.20) < 0.001, "the arrow did not follow")
+
+    -- "/whereis map" opens the map where they are now, and nothing leaks into the globals.
+    assert(rawget(_G, "lastWhere") == nil, "lastWhere leaked into the global table")
+    STUB.mapOpened = nil
+    SlashCmdList.TRAILSCOUTWHERE("map")
+    assert(STUB.mapOpened ~= nil, "/whereis map did not open on the party member")
+
+    STUB.clearChat()
+    STUB.units.party1 = nil
+    STUB.advance(3)
+    assert(STUB.said("Porla left the party; arrow cleared."), "no message when they leave")
+    assert(STUB.arrow == nil, "the arrow stayed after they left")
+  `);
+});
+
 test("/whereis: with no argument reads the NPC id from an obfuscated target GUID", () => {
   withAddon(ONE_ITEM + QUESTIE + `STUB.installTomTom()`, `
     STUB.target = { name = "Apothecary Lydon", id = 2216 }

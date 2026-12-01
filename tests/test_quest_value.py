@@ -81,6 +81,17 @@ class EstimateTest(unittest.TestCase):
         self.assertEqual(e["kills"], 16)          # 8 tongues at 50%
         self.assertEqual(e["kill_xp"], 0)         # level 21-22 bears are gray at 30
 
+    def test_of_mobs_that_drop_alike_the_one_worth_killing_is_timed(self):
+        # Every centaur drops the ear at 20%; the first in the list is gray for this player.
+        sources = [{"kind": "npc", "level": "21-22", "drop": 20.0}, {"kind": "npc", "level": "29-30", "drop": 20.0},
+                   {"kind": "npc", "level": "23", "drop": 18.0}, {"kind": "npc", "level": "30", "drop": 5.0}]
+        self.assertEqual(qv._best_source(sources, 30)["level"], "29-30")
+        # A mob that drops it far more often still wins over a better fight.
+        sources.append({"kind": "npc", "level": "21", "drop": 60.0})
+        self.assertEqual(qv._best_source(sources, 30)["level"], "21")
+        # With no levels known, the best drop rate decides, as before.
+        self.assertEqual(qv._best_source([{"kind": "npc", "drop": 10.0}, {"kind": "npc", "drop": 12.0}], 30)["drop"], 12.0)
+
     def test_the_clients_quest_xp_wins_over_the_database(self):
         e = qv.estimate(Q, Q["quests"][10], log(10, "0/10 Farmer", 0, 10, xp=1234), 30, START, SIZES, UI_MAP)
         self.assertEqual(e["quest_xp"], 1234)
