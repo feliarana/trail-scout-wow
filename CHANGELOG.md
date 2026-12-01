@@ -3,7 +3,7 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
-## Unreleased
+## TrailScout 1.15.0
 
 - `/scout route` follows the real way to each stop when Shortest Path Forever is installed.
   The current stop is handed to it, so the road, the flights and the zeppelins show on both
