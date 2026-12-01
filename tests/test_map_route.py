@@ -42,8 +42,21 @@ class MergeTest(unittest.TestCase):
         merged = map_route.merge_stops(stops)
         self.assertEqual(len(merged), 1)
         self.assertEqual(len(merged[0]["parts"]), 3)
-        self.assertIn("(+1 more)", merged[0]["label"])
+        self.assertIn("(+1 más)", merged[0]["label"])
         self.assertLessEqual(len(merged[0]["label"]), map_route.MAX_LABEL)
+
+    def test_the_added_words_follow_the_client_language(self):
+        stops = [stop(61.4, 19.1, "a", "turnin", 1), stop(61.4, 19.1, "b", "turnin", 1),
+                 stop(61.4, 19.1, "c", "turnin", 1)]
+        spanish = map_route.common.SPANISH_CLIENT
+        try:
+            map_route.common.use_locale("enUS")
+            self.assertIn("(+1 more)", map_route.merge_stops(stops)[0]["label"])
+            self.assertEqual(map_route.word("Route"), "Route")
+            map_route.common.use_locale("esMX")
+            self.assertEqual(map_route.word("Route"), "Ruta")
+        finally:
+            map_route.common.SPANISH_CLIENT = spanish
 
     def test_distant_stops_and_other_zones_stay_apart(self):
         stops = [stop(10, 10, "a"), stop(40, 40, "b"), stop(40, 40, "c", zone=300)]
@@ -99,6 +112,40 @@ class AddonRouteTest(unittest.TestCase):
         first = route.points[1]
         self.assertEqual((first.m, first.x, first.y, first.kind), (1424, 64.4, 61.3, "loot"))
         self.assertEqual(first.label, '1. Flores "Morrobarro" \\ñ')
+
+    def test_quest_rules_travel_with_the_route(self):
+        command = {"op": "set", "title": "Plan", "points": [
+            {"m": 1441, "x": 54, "y": 41.5, "label": "1. Dorn", "kind": "turnin",
+             "done": [[1151, "gone"], [1152, "have"]]},
+            {"m": 1441, "x": 45, "y": 49, "label": "2. Fly", "kind": "task"}]}
+        route = self.load(map_route.to_lua(command, "2026-11-25 08:00:00"))
+        first, second = route.points[1], route.points[2]
+        self.assertEqual([(r[1], r[2]) for r in first.done.values()], [(1151, "gone"), (1152, "have")])
+        self.assertIsNone(second.done)
+
+    def test_a_waypoint_can_be_tied_to_logged_quests(self):
+        snap = {"quests": [{"id": 1111}, {"id": 1178}]}
+        stops = map_route.parse_stop(Q, snap,
+                                     "17:63.4,38.5=turnin:1111,1178:Ratchet turn-ins", 17, None)
+        self.assertEqual(stops[0]["done"], [(1111, "gone"), (1178, "gone")])
+        self.assertEqual((stops[0]["kind"], stops[0]["label"]), ("turnin", "Ratchet turn-ins"))
+        with self.assertRaises(SystemExit):
+            map_route.parse_stop(Q, snap, "17:63.4,38.5=quest:999:Nope", 17, None)
+
+    def test_merged_stops_are_done_only_when_every_part_is(self):
+        a = map_route.stop(17, (10, 10), "A", "turnin", 1, [(1, "gone")])
+        b = map_route.stop(17, (10, 10), "B", "quest", 0, [(2, "have")])
+        c = map_route.stop(17, (10, 10), "C", "task", 0)
+        self.assertEqual(map_route.merge_stops([a, b])[0]["done"], [(1, "gone"), (2, "have")])
+        self.assertEqual(map_route.merge_stops([dict(a), dict(b), c])[0]["done"], [])
+
+    def test_notes_and_talents_travel_with_the_route(self):
+        command = {"op": "set", "title": "Plan", "points": [
+            {"m": 1458, "x": 64, "y": 49, "label": "1. Auction house", "kind": "poi"}],
+            "notes": ["Buy 1 \"Elixir\""], "talents": ["Intimidación"]}
+        route = self.load(map_route.to_lua(command, "2026-11-24 14:00:00"))
+        self.assertEqual(list(route.notes.values()), ['Buy 1 "Elixir"'])
+        self.assertEqual(list(route.talents.values()), ["Intimidación"])
 
     def test_clearing_writes_an_empty_route(self):
         self.assertIsNone(self.load(map_route.to_lua(None, "x")))
@@ -249,7 +296,7 @@ class ScheduleTest(unittest.TestCase):
         stops = map_route.chain_plan(CQ, CSNAP, 267, (60, 20), accept_new=False)
         ordered, _ = map_route.schedule(stops, (60, 20), 267, free_slots=5)
         merged = map_route.merge_stops(ordered)
-        town = [m for m in merged if any("accept from Executor: Quest 2" in p for p in m["parts"])][0]
+        town = [m for m in merged if any("aceptar de Executor: Quest 2" in p for p in m["parts"])][0]
         self.assertTrue(any(p.startswith("Executor: Quest 1") for p in town["parts"]),
                         "turning in quest 1 and accepting quest 2 is one stop at the same NPC")
         self.assertEqual(town["kind"], "turnin")
@@ -261,7 +308,7 @@ class EliteMarkTest(unittest.TestCase):
         q = quest(7, objectives={1: [[20]]})
         stops, finishable = map_route.objective_stops(Q2, q, {}, 267)
         self.assertTrue(finishable)
-        self.assertEqual(stops[0]["label"], "Guard (elite)")
+        self.assertEqual(stops[0]["label"], "Guard (élite)")
 
 
 if __name__ == "__main__":

@@ -72,12 +72,25 @@ as this routine:
    is left: a low number backs a skip, but say it is an estimate and name its caveats
    (assumed drop rate, elite, gray mobs).
 7. The whole-zone route from `tools/map_route.py` is a starting point, not the plan: read it
-   against the player's situation and cut what does not fit (stops marked `(elite)` when they
+   against the player's situation and cut what does not fit (stops marked `(elite)`, `(élite)` on a Spanish client, when they
    are solo, stops next to an enemy town on a PvP realm, poor XP per minute) with `--skip ID,ID`, which keeps the chains
    of everything else. When you propose a route, also draw it: if `WOW_AI_MAP_FILE` is set (a wow-ai chat), run
    `tools/map_route.py` with the quest IDs and waypoints of your plan; otherwise, for players
    with TomTom, run `tools/map_route.py --addon` and tell them to `/reload` and type
-   `/scout route`.
+   `/scout route`. Put the rest of the plan in the same command: `--note "TEXT"` for each
+   thing to buy or fetch, always with how many ("Auction house: 1 Elixir de sangre de trol
+   inferior"), and `--talent "NAME"` for where the next talent points go, named as the client
+   shows them. The addon prints the notes with the route and names the talent in its
+   unspent-point alert, so the player does not have to come back and ask.
+   The player reads the route in game: write every label and note in their language, with
+   places, NPCs and quests named as their client shows them. The stops the script builds by
+   itself already follow the client.
+   A waypoint where the player has to do something (buy, train, turn in, use a mailbox)
+   is written `ZONE:X,Y=task:label`: a plain waypoint is ticked off on arrival, so the
+   player walking past it loses the step. When the stop is about quests in the log, tie it
+   to them instead: `ZONE:X,Y=quest:ID[,ID]:label` (done once they are complete) or
+   `ZONE:X,Y=turnin:ID[,ID]:label` (done once turned in). The addon ticks those off by
+   itself and skips them after a `/reload`; a `task:` stop waits for `/scout route next`.
 8. Use `tools/guide.py <questID>` for quest details and `tools/inventory.py` for what to sell,
    auction or keep.
    `tools/guide.py` also prints a *Client cache* block when the game client itself holds the
@@ -114,7 +127,8 @@ Turn them into advice for this player, not a generic build:
   not have them, say so and ask the player how many legacy points they have and where they
   are spent; do not guess.
 - **Professions.** Use the skill levels and the skill-up recipes to say what to do next: the
-  next rank to train before hitting the cap, which known recipes still give skill-ups and
+  next rank to train before hitting the cap, which known recipes still give skill-ups (the
+  *recipe costs* lines say which ones pay for themselves at auction and which lose money) and
   what materials they need (check the bags with `tools/inventory.py`), and whether a
   gathering skill is behind the zone (skinning below the level of the mobs being killed).
   Tie it to the route: a trainer on the way is a stop worth adding.
@@ -129,7 +143,7 @@ English or the client language (`17`, `barrens`, `"Mil Agujas"`).
 
 | Script | Purpose |
 |---|---|
-| `tools/analyze.py [--char NAME] [zone …]` | Character summary, recent deaths with their attackers, mobs seen in the zone, where talent and perk points can go, professions, bank and mail, turn-ins, progress, unlocks, available quests |
+| `tools/analyze.py [--char NAME] [zone …]` | Character summary, recent deaths with their attackers, mobs seen in the zone, how often each ability is used and which never are, the last addon load report (`/scout addons load`: which addons cost the most), where talent and perk points can go, professions, bank and mail, turn-ins, progress, unlocks, available quests |
 | `tools/guide.py [--char NAME] <questID …>` | Start, turn-in, text, objectives with levels, ELITE and spawn clusters; what the game showed for a mob the player already met (`seen in game`); what the client's own cache holds for the quest (objectives, reward choices) and where the database differs; for a bought item, who sells it in the player's zone and the turn-in zone |
 | `tools/route_check.py [--char NAME] ZONE:X,Y …` | Distance of each logged quest to a route, and XP at the current level |
 | `tools/quest_value.py [--char NAME]` | Every logged quest ranked by estimated XP per minute, with minutes, quest XP and kill XP; other zones are timed from arriving there |

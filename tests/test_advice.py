@@ -106,6 +106,112 @@ class ProfessionTest(unittest.TestCase):
         self.assertIn("open the profession window once", lines[1])
 
 
+class RecipeCostTest(unittest.TestCase):
+    SNAP = {"recipes": {"Leatherworking": {"at": "x", "list": [
+        {"name": "Heavy Armor Kit", "color": 1, "makes": 4265, "count": 1,
+         "reagents": [{"id": 4234, "name": "Heavy Leather", "n": 5}, {"id": 2321, "name": "Fine Thread", "n": 1}]},
+        {"name": "Ammo Pouch", "color": 1, "makes": 7372, "count": 1,
+         "reagents": [{"id": 4234, "name": "Heavy Leather", "n": 8}]},
+        {"name": "New Belt", "color": 0, "makes": 999001,
+         "reagents": [{"id": 4234, "name": "Heavy Leather", "n": 4}, {"id": 999002, "name": "Odd Scale", "n": 1}]},
+        {"name": "Old recipe", "color": 3},
+    ]}}}
+    PRICES = {4234: {"min": 283, "day": "2026-11-29"}, 4265: {"min": 850, "day": "2026-11-29", "seen": 1109},
+              7372: {"min": 3000, "day": "2026-11-29", "seen": 206}}
+
+    def test_profit_is_sale_after_the_cut_minus_materials_best_first(self):
+        lines = advice.recipe_cost_lines(self.SNAP, self.PRICES)
+        self.assertIn("auction prices of 2026-11-29", lines[0])
+        # 8 x 2s83c = 22s64c; 30s less 5% = 28s50c.
+        self.assertIn("Ammo Pouch [yellow]: materials 22s 64c, sells 28s 50c net (206 listed) -> 5s 86c", lines[1])
+        # 5 x 2s83c + 1s vendor thread = 15s15c; 8s50c less 5% = 8s7c.
+        self.assertIn("Heavy Armor Kit [yellow]: materials 15s 15c, sells 8s 7c net (1109 listed) -> -7s 8c", lines[2])
+
+    def test_unpriced_parts_and_results_are_named_not_guessed(self):
+        lines = advice.recipe_cost_lines(self.SNAP, self.PRICES)
+        self.assertIn("New Belt [orange]: materials 11s 32c + unpriced: Odd Scale, no auction price for the result", lines[3])
+        self.assertEqual(len(lines), 4, "a recipe without saved materials is left out")
+
+    def test_recipes_saved_without_materials_ask_for_the_window(self):
+        snap = {"skills": [{"name": "Tailoring", "rank": 40, "max": 75}],
+                "recipes": {"Tailoring": {"at": "x", "list": [{"name": "Bolt", "color": 1}]}}}
+        self.assertIn("no materials saved", "\n".join(advice.profession_lines(snap)))
+        self.assertEqual(advice.recipe_cost_lines(snap, self.PRICES), [])
+
+
+class AddonLoadTest(unittest.TestCase):
+    REPORT = {"at": "2026-11-30 12:00", "seconds": 30, "by": "grow", "loaded": 2, "memory": 20480,
+              "fps": 41, "home": 30, "world": 45,
+              "addons": [{"name": "Details", "mem": 15360, "grow": 85.5},
+                         {"name": "TomTom", "mem": 5120, "grow": 0.2}]}
+
+    def test_lists_the_costliest_first_and_says_when_cpu_is_missing(self):
+        lines = advice.addon_load_lines({"addonLoad": self.REPORT})
+        text = "\n".join(lines)
+        self.assertIn("2 addons, 20.0 MB, 41 fps, latency 30/45 ms", lines[0])
+        self.assertIn("Details: 15.0 MB, 85.5 KB/s", text)
+        self.assertLess(text.index("Details"), text.index("TomTom"))
+        self.assertIn("scriptProfile", text)
+
+    def test_cpu_numbers_are_printed_when_the_client_measured_them(self):
+        report = dict(self.REPORT, by="cpu",
+                      addons=[{"name": "Details", "mem": 15360, "grow": 85.5, "cpu": 12.3}])
+        text = "\n".join(advice.addon_load_lines({"addonLoad": report}))
+        self.assertIn("Sorted by CPU time", text)
+        self.assertIn("CPU 12.3 ms/s", text)
+        self.assertNotIn("scriptProfile", text)
+
+    def test_own_snapshot_cost_names_the_heaviest_sections(self):
+        snap = {"buildCost": {"kb": 900, "ms": 12.5, "macro": 40,
+                              "top": [{"key": "bags", "kb": 600, "ms": 8}, {"key": "quests", "kb": 200, "ms": 2}]}}
+        self.assertEqual(advice.build_cost_lines(snap), [
+            "TrailScout's own snapshot: 900 KB and 12.5 ms per build (bags 600 KB, quests 200 KB); "
+            "Scout macro refresh 40 KB"])
+        self.assertEqual(advice.build_cost_lines({"buildCost": {"kb": 0}}), [])
+        own = {"selfCost": {"seconds": 100, "kbPerSecond": 31.5,
+                            "top": [{"key": "QUEST_LOG_UPDATE", "kb": 3000, "n": 40}]}}
+        self.assertEqual(advice.build_cost_lines(own), [
+            "TrailScout itself: 31.5 KB/s allocated over 100 s, by event and timer:",
+            "  QUEST_LOG_UPDATE: 30.0 KB/s (3000 KB in 40 calls)"])
+
+    def test_nothing_without_a_report(self):
+        self.assertEqual(advice.addon_load_lines({}), [])
+
+
+class AbilityUseTest(unittest.TestCase):
+    SNAP = {
+        "casts": {"since": "2026-11-29", "fights": 10,
+                  "player": {"Arcane Shot": {"n": 25, "id": 3044}, "Rapid Fire": {"n": 1, "id": 3045},
+                             "Leatherworking": {"n": 40, "id": 3811}},
+                  "pet": {"Growl": {"n": 8, "id": 2649}}},
+        "actionBars": {"slots": [{"slot": 1, "type": "spell", "name": "Arcane Shot"},
+                                 {"slot": 2, "type": "spell", "name": "Intimidation"}]},
+        "spellbook": [{"name": "Class", "spells": [
+            {"name": "Arcane Shot", "id": 3044}, {"name": "Rapid Fire", "id": 3045},
+            {"name": "Intimidation", "id": 19577},
+            {"name": "Aspect of the Monkey", "id": 13163}, {"name": "Dodge", "id": 81, "passive": True},
+            {"name": "Aspect"}]}],
+    }
+
+    def test_ranks_casts_and_names_what_never_went_off(self):
+        text = "\n".join(advice.ability_use_lines(self.SNAP))
+        self.assertIn("10 fights", text)
+        self.assertLess(text.index("Arcane Shot x25, 2.50 per fight"), text.index("Rapid Fire x1"))
+        self.assertIn("Pet: Growl x8", text)
+        self.assertIn("on a bar, never used: Intimidation", text)
+        self.assertIn("on no bar, never used: Aspect of the Monkey", text)
+        self.assertNotIn("Dodge", text)
+        self.assertNotIn("Leatherworking", text)  # crafting is not an ability
+        self.assertNotIn("never used: Aspect,", text)
+
+    def test_no_counter_in_the_snapshot_prints_nothing(self):
+        self.assertEqual(advice.ability_use_lines({"spellbook": []}), [])
+
+    def test_empty_counter_says_to_play_first(self):
+        snap = {"casts": {"since": "2026-11-29", "fights": 0, "player": [], "pet": []}}
+        self.assertIn("nothing counted yet", "\n".join(advice.ability_use_lines(snap)))
+
+
 class MobBookTest(unittest.TestCase):
     HIST = {
         "mobs": {
@@ -132,6 +238,10 @@ class MobBookTest(unittest.TestCase):
                                    "Crushridge Mauler 38 ELITE x2, Mountain Lion 33 [grouped]")
         self.assertIn("Gankerino (player) ?? (target at death)", lines[1])
         self.assertTrue(lines[2].endswith("cause not recorded"))
+        falls = advice.death_lines([{"at": "x", "zone": "Thousand Needles", "watched": True},
+                                    {"at": "y", "zone": "Un'Goro", "watched": True, "environment": "LAVA"}])
+        self.assertIn("most likely a fall", falls[0])
+        self.assertIn("not an enemy (lava)", falls[1])
         self.assertEqual(len(advice.death_lines(self.HIST["deaths"], limit=2)), 2)
 
     def test_death_recap_names_the_killing_blow(self):

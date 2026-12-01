@@ -75,7 +75,7 @@ for another, so get those two yourself.
 | `/scout config` | The settings and help window (same as the minimap button). |
 | `/scout help` | Every command, explained in chat. |
 | `/whereis <npc \| object \| party member>` | Finds it: distance, arrow and a link to see it on the world map. `/whereis` alone uses your target, `/whereis map` opens the map again. |
-| `/scout route` | Start (or resume) the loaded route. `/scout route next` moves on, `/scout route clear` removes it. |
+| `/scout route` | Start (or resume) the loaded route. `/scout route next` moves on, `/scout route list` prints every stop, `/scout route map <n>` opens the world map on one, `/scout route clear` removes it. |
 | `/scout share` | Send the loaded route to your group. Members with TrailScout take it with `/scout share accept`; the rest see the current stop in party chat. |
 | `/scout ready` | Before a dungeon: says in party chat what you are short of; members with TrailScout answer with theirs. |
 | `/scout macro` | Writes a macro named Scout that targets, marks and attacks the mobs of your quests, and keeps it current. Drag it from `/macro` to a bar. |
@@ -84,6 +84,7 @@ for another, so get those two yourself.
 | `/scout weights` | Show or set the stat weights behind the loot advice. |
 | `/scout alerts on` / `off` | Turn the reminders on or off. |
 | `/scout addons` | Lists addons you have that do the same job twice. |
+| `/scout addons load` | Measures for 30 seconds which addons use the most memory and CPU, for finding the addon that makes the game slow. A link in chat, or `/scout addons copy`, opens the report in a box to copy. |
 | `/reload` | Saves the full snapshot to disk (only needed for the offline tools below). |
 
 Full reference, with every detail: [addon README](addon/TrailScout/README.md).
@@ -184,7 +185,7 @@ quests and NPCs the way your game client shows them.
 
 | Script | What it gives |
 |---|---|
-| `analyze.py` | Character summary (XP, rested XP, location, hearthstone, gold, bags, durability, pet, unspent talent points and where they can go, XP pace, PvP flag, party with distance, online friends, deaths at this level, flight paths), gear and consumables (ranged weapon, ammo, food, bag upgrades by stat weights), where talent and perk (legacy) points can go with the game's descriptions, professions (cap warnings, skill-up recipes, skinning reach), bank and mail of every character (with mail about to expire) and quest items already owned outside the bags, quest log size against its cap, quests ready to turn in with NPC and location (from the game's own waypoint and your accept history when the quest database has no place for it), quests in progress with objectives, quests unlocked by turning in, and quests available in the current and neighboring zones |
+| `analyze.py` | Character summary (XP, rested XP, location, hearthstone, gold, bags, durability, pet, unspent talent points and where they can go, XP pace, PvP flag, party with distance, online friends, deaths at this level, flight paths), gear and consumables (ranged weapon, ammo, food, bag upgrades by stat weights), where talent and perk (legacy) points can go with the game's descriptions, professions (cap warnings, skill-up recipes, skinning reach, and what each recipe costs in materials against the auction price of what it makes), how often each ability is used and the known ones that never are, bank and mail of every character (with mail about to expire) and quest items already owned outside the bags, quest log size against its cap, quests ready to turn in with NPC and location (from the game's own waypoint and your accept history when the quest database has no place for it), quests in progress with objectives, quests unlocked by turning in, and quests available in the current and neighboring zones |
 | `guide.py` | Per quest: start and turn-in NPCs, quest text, objectives with mob levels, elite flags and spawn clusters |
 | `route_check.py` | Distance from every logged quest's objectives and turn-in to a planned route (on route / short detour / off route) and real XP at the current level |
 | `quest_value.py` | Every logged quest ranked by estimated XP per minute: minutes to finish it from where the character stands, quest XP plus the XP of the kills it needs. Quests of the current zone first, other zones timed from arriving there. A model for ranking and for spotting quests not worth doing, not a schedule |
@@ -293,7 +294,8 @@ out for it, and so on through the chain. A turn-in that unlocks nothing waits fo
 pass by town; one that opens the next quest does not. New quests are picked up only when
 they can be finished in the zone, still pay most of their XP and the log has a free slot
 (turn-ins free slots as the route goes). Stops where every source is elite are marked
-`(elite)`. `--skip 547,567` leaves quests out together with whatever only they unlock;
+`(elite)`. The words around the names follow the game client's language like the names do
+(`(élite)`, `Comprar`, `aceptar de` on a Spanish client). `--skip 547,567` leaves quests out together with whatever only they unlock;
 `--no-chains` and `--no-accept` switch the two additions off.
 
 Without `WOW_AI_MAP_FILE` or `--out FILE`, the map command is printed. Stops can be quest IDs

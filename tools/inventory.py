@@ -54,11 +54,15 @@ def load_auctionator():
     if db is not None:
         for key, blob in db.items():
             realm = key.decode() if isinstance(key, bytes) else str(key)
-            if realm.startswith("__") or not isinstance(blob, bytes):
+            if realm.startswith("__"):
                 continue
             if config.AUCTION_REALM_KEY and realm != config.AUCTION_REALM_KEY:
                 continue
-            for raw_id, entry in cbor2.loads(blob).items():
+            # One CBOR map per realm, or since Auctionator split big databases, a list of them.
+            chunks = [blob] if isinstance(blob, bytes) else [c for c in blob.values() if isinstance(c, bytes)] \
+                if hasattr(blob, "values") else []
+            entries = [pair for chunk in chunks for pair in cbor2.loads(chunk).items()]
+            for raw_id, entry in entries:
                 sid = raw_id.decode() if isinstance(raw_id, bytes) else str(raw_id)
                 if not sid.isdigit() or not isinstance(entry, dict):
                     continue

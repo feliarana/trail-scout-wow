@@ -41,8 +41,14 @@ SHIELDS = {"Escudos", "Shields"}
 SHIELD_CLASSES = {"WARRIOR", "PALADIN", "SHAMAN"}
 
 
+WANDS = {"Wands", "Varitas"}
+WAND_CLASSES = {"MAGE", "PRIEST", "WARLOCK"}
+
+
 def wearable(sub_type, cls, level):
-    """Whether this class can wear an armor subtype at this level (unknown types pass)."""
+    """Whether this class can wear or wield a subtype at this level (unknown types pass)."""
+    if sub_type in WANDS:
+        return cls in WAND_CLASSES
     if sub_type in SHIELDS:
         return cls in SHIELD_CLASSES
     rank, limit = ARMOR_RANK.get(sub_type), ARMOR_LIMIT.get(cls)
@@ -155,6 +161,11 @@ def character(Q, snap, hist):
         diet = ", ".join(pet.get("foodTypes") or [])
         if mood or diet:
             print("     " + " | ".join(x for x in (mood, f"eats: {diet}" if diet else None) if x))
+        known = [" ".join(x for x in (a.get("name"), a.get("rank")) if x) for a in pet.get("abilities") or []]
+        if known:
+            points = pet.get("trainingPoints")
+            left = f" | training points left: {points}" if points is not None else ""
+            print(f"     knows: {', '.join(known)}{left}")
     # Forever uses the trait system: unspent points live in each tree's currency ("available"),
     # while UnitCharacterPoints (unspentTalentPoints) stays empty.
     unspent = snap.get("unspentTalentPoints") or 0
@@ -300,13 +311,37 @@ def mobs_seen(snap, hist):
         print("\n".join(lines))
 
 
-def build(snap):
+def ability_use(snap):
+    """Casts counted by the addon: what gets used, what never does."""
+    lines = advice.ability_use_lines(snap)
+    if lines:
+        section("Ability use (counted by the addon)")
+        print("\n".join(lines))
+
+
+def addon_load(snap):
+    """The last "/scout addons load" report: which addons cost the most."""
+    lines = advice.addon_load_lines(snap) + advice.build_cost_lines(snap)
+    if lines:
+        section("Addon load (measured by /scout addons load)")
+        print("\n".join(lines))
+
+
+def build(snap, Q=None):
     """Where talent and perk points can go, and what each profession needs next."""
     lines = advice.talent_lines(snap)
     if lines:
         section("Talents and perk trees")
         print("\n".join(lines))
     lines = advice.profession_lines(snap, snap.get("level"))
+    try:
+        import inventory
+        prices = inventory.load_auctionator()[0]
+    except Exception:  # no Auctionator data, or its optional libraries are missing
+        prices = {}
+    if prices:
+        names = {i: item.get("name_es") or item.get("name") for i, item in ((Q or {}).get("items") or {}).items()}
+        lines += advice.recipe_cost_lines(snap, prices, config.AH_CUT, names)
     if lines:
         section("Professions")
         print("\n".join(lines))
@@ -451,7 +486,9 @@ def main():
         zones = ({zid} | config.NEIGHBORS.get(zid, set())) if zid else set()
     character(Q, snap, hist)
     gear(snap)
-    build(snap)
+    build(snap, Q)
+    ability_use(snap)
+    addon_load(snap)
     mobs_seen(snap, hist)
     stashed(Q, snap, me)
     value(Q, snap)

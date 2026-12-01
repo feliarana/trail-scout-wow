@@ -8,6 +8,8 @@
 - **Routes from the AI** — the question *Plan a route for me* makes the assistant answer with one line; paste it into the window and `/scout route` walks it stop by stop with waypoints. The game places the stops itself from Questie's data.
 - **Reminders** — nearly full bags, low durability, unspent talent points. Hunters also get low ammo and a dead, missing or unhappy pet; warlocks, shamans, mages, priests, druids, paladins and rogues are told when their shards or reagents run low.
 - **Loot advice** — NEED or GREED on every roll, and a score line on gear tooltips against what you wear. Every class has built-in stat weights, with a set per role (damage, healer, tank) to pick on the Settings page; tune them with `/scout weights`.
+- **Group tools** — `/scout share` sends your route to the party, `/scout ready` says what you are short of before a dungeon, and `/scout macro` writes a macro that targets and marks the mobs of your quests.
+- **Which addon is slowing the game?** — `/scout addons load` measures for 30 seconds what every loaded addon costs in memory and CPU, and gives you the report to copy. `/scout addons` lists the addons that do the same job twice.
 - **`/scout help`** — every command, in English or Spanish to match your client.
 
 ## Quick start
@@ -42,6 +44,8 @@
 - **Rutas de la IA** — la pregunta *Ármame una ruta* hace que el asistente conteste con una línea; pégala en la ventana y `/scout route` la recorre parada por parada con puntos en el mapa. El juego ubica las paradas solo, con los datos de Questie.
 - **Avisos** — bolsas casi llenas, equipo a punto de romperse, puntos de talento sin gastar. Los cazadores también reciben poca munición y mascota muerta, ausente o descontenta; brujos, chamanes, magos, sacerdotes, druidas, paladines y pícaros reciben un aviso cuando se les acaban los fragmentos o componentes. Cada aviso se puede apagar por separado.
 - **Consejo de botín** — NECESIDAD o CODICIA en cada tirada, y una línea de puntaje en los tooltips de equipo contra lo que llevas puesto. Cada clase trae sus pesos de estadísticas, con un juego por rol (daño, sanador, tanque) que se elige en la página de Ajustes; se ajustan con `/scout weights`.
+- **Herramientas de grupo** — `/scout share` le envía tu ruta al grupo, `/scout ready` dice qué te falta antes de una mazmorra, y `/scout macro` escribe una macro que selecciona y marca a los enemigos de tus misiones.
+- **¿Qué addon pone lento el juego?** — `/scout addons load` mide durante 30 segundos cuánto cuesta cada addon cargado en memoria y CPU, y te deja el reporte listo para copiar. `/scout addons` lista los addons que hacen el mismo trabajo dos veces.
 
 ### Para empezar
 

@@ -68,6 +68,7 @@ end
 function Methods.SetScript(self, name, fn) self.scripts[name] = fn end
 function Methods.HookScript(self, name, fn) self.scripts[name] = fn end
 function Methods.RegisterEvent(self, event) self.events[event] = true end
+function Methods.RegisterUnitEvent(self, event) self.events[event] = true end
 function Methods.Show(self) self.shown = true end
 function Methods.Hide(self) self.shown = false end
 function Methods.SetText(self, text) self.text = text; self.cursor = #tostring(text) end
@@ -392,6 +393,17 @@ function C_QuestLog.IsUnitOnQuest(unit, id)
   return STUB.partyQuests[unit] ~= nil and STUB.partyQuests[unit][id] == true
 end
 function C_QuestLog.GetAllCompletedQuestIDs() return STUB.completedQuests end
+-- Sharing a quest: STUB.selectedQuest is the quest the log has selected.
+function C_QuestLog.GetSelectedQuest() return STUB.selectedQuest end
+function QuestLogPushQuest() end
+function hooksecurefunc(name, hook)
+  local original = _G[name]
+  _G[name] = function(...)
+    local result = { original(...) }
+    hook(...)
+    return unpack(result)
+  end
+end
 function C_QuestLog.GetMaxNumQuestsCanAccept() return STUB.questCap end
 -- Per-quest client facts, set on the STUB.quests entries: xp, waypoint = { mapID, x, y }.
 function GetQuestLogRewardXP(id)
@@ -472,7 +484,17 @@ function C_Spell.GetSpellName(id) return STUB.spellNames[id] end
 C_SpellBook = {}
 function C_SpellBook.GetNumSpellBookSkillLines() return 1 end
 function C_SpellBook.GetSpellBookSkillLineInfo() return { name = "Class", itemIndexOffset = 0, numSpellBookItems = #STUB.knownSpells } end
-function C_SpellBook.GetSpellBookItemInfo(index) return STUB.knownSpells[index] and { name = STUB.knownSpells[index] } end
+function C_SpellBook.GetSpellBookItemInfo(index, bank)
+  if bank == 1 then  -- the pet's page: STUB.pet.abilities = { { "Bite", "Rank 4" }, { "Follow", "", true } }; every entry is a pet action, as in the client
+    local known = STUB.pet and STUB.pet.abilities and STUB.pet.abilities[index]
+    return known and { name = known[1], subName = known[2], itemType = 2 }
+  end
+  return STUB.knownSpells[index] and { name = STUB.knownSpells[index] }
+end
+function C_SpellBook.HasPetSpells() return STUB.pet and STUB.pet.abilities and #STUB.pet.abilities or nil end
+function GetPetTrainingPoints()
+  if STUB.pet and STUB.pet.training then return STUB.pet.training[1], STUB.pet.training[2] end
+end
 C_UnitAuras = {}
 function C_UnitAuras.GetAuraDataByIndex(unit, index, filter)
   if unit ~= "player" or filter ~= "HELPFUL" then return nil end
@@ -494,7 +516,8 @@ function STUB.installTomTom()
   function TomTom:AddWaypoint(map, x, y, options)
     nextUid = nextUid + 1
     local uid = { id = nextUid }
-    STUB.waypoints[uid] = { map = map, x = x, y = y, title = options.title, crazy = options.crazy }
+    STUB.waypoints[uid] = { map = map, x = x, y = y, title = options.title, crazy = options.crazy,
+                             cleardistance = options.cleardistance }
     if options.crazy then STUB.arrow = options.title end
     return uid
   end
@@ -599,4 +622,26 @@ function STUB.installTradeSkills()
   function C_TradeSkillUI.GetProfessionInfoByRecipeID(id)
     return { professionName = STUB.recipeIDs[id].profession }
   end
+  -- A recipe may carry makes = itemID, count and reagents = { { id, n, name } }. They are
+  -- served as a schematic, or with STUB.oldReagentApi through the older per-reagent calls.
+  function C_TradeSkillUI.GetRecipeSchematic(id)
+    local r = STUB.recipeIDs[id]
+    if STUB.oldReagentApi or not r.reagents then return nil end
+    local slots = {}
+    for _, reagent in ipairs(r.reagents) do
+      slots[#slots + 1] = { reagents = { { itemID = reagent.id } }, quantityRequired = reagent.n,
+                            required = not reagent.optional, reagentType = 1 }
+    end
+    return { outputItemID = r.makes, quantityMin = r.count, reagentSlotSchematics = slots }
+  end
+  function C_TradeSkillUI.GetRecipeNumReagents(id) return #(STUB.recipeIDs[id].reagents or {}) end
+  function C_TradeSkillUI.GetRecipeReagentInfo(id, j)
+    local reagent = STUB.recipeIDs[id].reagents[j]
+    return reagent.name, nil, reagent.n, 0
+  end
+  function C_TradeSkillUI.GetRecipeReagentItemLink(id, j)
+    return "|Hitem:" .. STUB.recipeIDs[id].reagents[j].id .. "::|h[x]|h"
+  end
+  function C_TradeSkillUI.GetRecipeItemLink(id) return "|Hitem:" .. tostring(STUB.recipeIDs[id].makes) .. "::|h[x]|h" end
+  function C_TradeSkillUI.GetRecipeNumItemsProduced(id) return STUB.recipeIDs[id].count end
 end

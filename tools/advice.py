@@ -100,6 +100,64 @@ def skinning_max_level(skill):
     return skill // 5 if skill >= 100 else skill // 10 + 10
 
 
+# Reagents bought from trade vendors, in copper (Classic prices, not confirmed on Forever).
+VENDOR_REAGENTS = {2320: 10, 2321: 100, 4291: 500, 8343: 2000, 14341: 5000, 4289: 50,
+                   2324: 25, 2604: 50, 2605: 100, 4340: 350, 4341: 500, 4342: 2500, 2325: 1000}
+MAX_COSTED = 25
+
+
+def _coins(copper):
+    sign, copper = ("-" if copper < 0 else ""), abs(int(copper))
+    gold, silver, rest = copper // 10000, copper // 100 % 100, copper % 100
+    return sign + (f"{gold}g " if gold else "") + f"{silver}s {rest}c"
+
+
+def recipe_cost_lines(snap, prices, ah_cut=0.05, item_names=None):
+    """Material cost against the auction price of what each known recipe makes, best profit
+    first. `prices` is inventory.load_auctionator()'s {itemID: {"min": copper, "day": date}}.
+    Recipes captured without reagents (older snapshots) are skipped."""
+    lines = []
+    for profession, known in sorted((snap.get("recipes") or {}).items()):
+        rows, day, with_parts = [], None, 0
+        for recipe in known.get("list") or []:
+            reagents = recipe.get("reagents") or []
+            if not reagents:
+                continue
+            with_parts += 1
+            cost, unknown = 0, []
+            for reagent in reagents:
+                auction = (prices.get(reagent.get("id")) or {}).get("min")
+                vendor = VENDOR_REAGENTS.get(reagent.get("id"))
+                each = min(p for p in (auction, vendor) if p) if (auction or vendor) else None
+                if each is None:
+                    # The client may not have the name cached yet: fall back to the item database.
+                    unknown.append(str(reagent.get("name") or (item_names or {}).get(reagent.get("id"))
+                                       or f"item {reagent.get('id')}"))
+                else:
+                    cost += each * (reagent.get("n") or 1)
+            sale = prices.get(recipe.get("makes")) or {}
+            day = day or sale.get("day")
+            colour = DIFFICULTY.get(str(recipe.get("color")).lower(), "?")
+            name = f"{recipe.get('name')} [{colour}]"
+            missing = f" + unpriced: {', '.join(unknown)}" if unknown else ""
+            if not sale.get("min"):
+                rows.append((None, f"      {name}: materials {_coins(cost)}{missing}, no auction price for the result"))
+                continue
+            net = int(sale["min"] * (recipe.get("count") or 1) * (1 - ah_cut))
+            profit = net - cost
+            rows.append((profit, f"      {name}: materials {_coins(cost)}{missing}, sells {_coins(net)} net"
+                                 f" ({sale.get('seen', '?')} listed) -> {_coins(profit)}"))
+        if not rows:
+            continue
+        rows.sort(key=lambda row: (row[0] is None, -(row[0] or 0)))
+        lines.append(f"{profession}: recipe costs at auction prices of {day or 'the last scan'} "
+                     f"(after the {ah_cut:.0%} cut; thread, salt and dye at Classic vendor prices)")
+        lines.extend(text for _, text in rows[:MAX_COSTED])
+        if len(rows) > MAX_COSTED:
+            lines.append(f"      ... and {len(rows) - MAX_COSTED} more")
+    return lines
+
+
 def profession_lines(snap, level=None):
     lines = []
     recipes = snap.get("recipes") or {}
@@ -132,7 +190,133 @@ def profession_lines(snap, level=None):
                          "new recipes needed to keep skilling (trainer or vendor)")
         elif rank:
             lines.append("    recipes not captured yet: open the profession window once, then /reload")
+        if known.get("list") and not any(r.get("reagents") for r in known["list"]):
+            lines.append("    no materials saved for these recipes: open the profession window once, "
+                         "then /reload, to cost them")
     return lines
+
+
+# --- Ability use counted by the addon (snapshot "casts") ------------------------------------
+
+MAX_USED = 30  # abilities listed per unit, most used first
+
+
+def _cast_book(casts, unit):
+    book = (casts or {}).get(unit)
+    return book if isinstance(book, dict) else {}
+
+
+def ability_use_lines(snap):
+    """How often each ability went off, and the known ones that never did."""
+    casts = snap.get("casts")
+    if not isinstance(casts, dict):
+        return []
+    fights = casts.get("fights") or 0
+    lines = [f"Since {casts.get('since')}: {fights} fights"]
+    # The game reports crafting, the hearthstone and item effects as casts too: with a
+    # spellbook in the snapshot, only what the spellbook lists counts as an ability.
+    in_book = {spell.get("name") for tab in snap.get("spellbook") or [] for spell in tab.get("spells") or []}
+    for unit, label in (("player", "Player"), ("pet", "Pet")):
+        book = _cast_book(casts, unit)
+        if unit == "player" and in_book:
+            book = {name: entry for name, entry in book.items() if name in in_book}
+        if not book:
+            continue
+        ranked = sorted(book.items(), key=lambda kv: (-(kv[1].get("n") or 0), kv[0]))
+        parts = []
+        for name, entry in ranked[:MAX_USED]:
+            n = entry.get("n") or 0
+            rate = f", {n / fights:.2f} per fight" if fights else ""
+            parts.append(f"{name} x{n}{rate}")
+        more = f" (+{len(ranked) - MAX_USED} more)" if len(ranked) > MAX_USED else ""
+        lines.append(f"  {label}: " + "; ".join(parts) + more)
+    used = set(_cast_book(casts, "player"))
+    on_bar = {slot.get("name") for slot in ((snap.get("actionBars") or {}).get("slots") or [])
+              if slot.get("type") == "spell"}
+    known = []
+    for tab in snap.get("spellbook") or []:
+        for spell in tab.get("spells") or []:
+            name = spell.get("name")
+            # An entry without an id is a flyout header (a group of spells), not a spell.
+            if name and spell.get("id") and not spell.get("passive") and name not in known:
+                known.append(name)
+    never_bar = [n for n in known if n not in used and n in on_bar]
+    never_off = [n for n in known if n not in used and n not in on_bar]
+    if never_bar:
+        lines.append("  on a bar, never used: " + ", ".join(never_bar))
+    if never_off:
+        lines.append("  known, on no bar, never used: " + ", ".join(never_off))
+    if not fights and not used:
+        lines.append("  nothing counted yet: play a few fights, then /reload")
+    return lines
+
+
+# --- Addon load measured by "/scout addons load" (snapshot "addonLoad") ---------------------
+
+ADDON_LOAD_SHOWN = 15
+ADDON_LOAD_SORT = {"cpu": "CPU time", "frame": "time per frame", "grow": "memory allocated"}
+
+
+def addon_load_lines(snap):
+    """The last addon load report: costliest addons first, with what the client measured."""
+    report = snap.get("addonLoad") or {}
+    rows = report.get("addons")
+    if isinstance(rows, dict):
+        rows = [rows[k] for k in sorted(rows)]
+    if not rows:
+        return []
+    by = report.get("by") or "grow"
+    head = (f"{report.get('at', '?')}, over {report.get('seconds', '?')} s: "
+            f"{report.get('loaded', len(rows))} addons, {(report.get('memory') or 0) / 1024:.1f} MB, "
+            f"{report.get('fps', '?')} fps")
+    if report.get("world") is not None:
+        head += f", latency {report.get('home', '?')}/{report['world']} ms"
+    if report.get("inCombat"):
+        head += ", in combat"
+    lines = [head, f"Sorted by {ADDON_LOAD_SORT.get(by, by)}:"]
+    for row in rows[:ADDON_LOAD_SHOWN]:
+        parts = [f"{(row.get('mem') or 0) / 1024:.1f} MB", f"{row.get('grow') or 0:.1f} KB/s"]
+        if row.get("cpu") is not None:
+            parts.append(f"CPU {row['cpu']:.1f} ms/s")
+        if row.get("frame") is not None:
+            parts.append(f"{row['frame']:.2f} ms/frame")
+        if row.get("peak") is not None:
+            parts.append(f"peak {row['peak']:.1f} ms")
+        lines.append(f"  {row.get('name', '?')}: {', '.join(parts)}")
+    if len(rows) > ADDON_LOAD_SHOWN:
+        lines.append(f"  ... and {len(rows) - ADDON_LOAD_SHOWN} lighter ones")
+    if by == "grow":
+        lines.append("No CPU numbers: memory allocated per second only hints at the culprit. For CPU time: "
+                     "/console scriptProfile 1, /reload, /scout addons load (then set it back to 0).")
+    return lines
+
+
+def build_cost_lines(snap):
+    """What TrailScout's own periodic snapshot costs (snapshot "buildCost")."""
+    lines = []
+    own = snap.get("selfCost") or {}
+    rows = own.get("top") or []
+    if isinstance(rows, dict):
+        rows = [rows[k] for k in sorted(rows)]
+    if rows:
+        seconds = own.get("seconds") or 1
+        lines.append(f"TrailScout itself: {own.get('kbPerSecond', 0)} KB/s allocated over {seconds} s, by event and timer:")
+        for row in rows[:8]:
+            lines.append(f"  {row.get('key')}: {(row.get('kb') or 0) / seconds:.1f} KB/s "
+                         f"({row.get('kb', 0)} KB in {row.get('n', 0)} calls)")
+    cost = snap.get("buildCost") or {}
+    if not cost.get("kb"):
+        return lines
+    top = cost.get("top") or []
+    if isinstance(top, dict):
+        top = [top[k] for k in sorted(top)]
+    parts = [f"{row.get('key')} {row.get('kb', 0)} KB" for row in top if row.get("kb")]
+    line = f"TrailScout's own snapshot: {cost['kb']} KB and {cost.get('ms', 0)} ms per build"
+    if parts:
+        line += " (" + ", ".join(parts[:5]) + ")"
+    if cost.get("macro"):
+        line += f"; Scout macro refresh {cost['macro']} KB"
+    return lines + [line]
 
 
 # --- Mobs and deaths recorded by the addon (TrailScoutHistory.mobs, .deaths) -----------------
@@ -196,6 +380,11 @@ def death_lines(deaths, limit=5):
         elif d.get("killer"):
             cause = _fmt_attacker({"name": d["killer"], "level": d.get("killerLevel"),
                                    "player": d.get("killerIsPlayer")}) + " (target at death)"
+        elif d.get("environment"):
+            cause = f"the world, not an enemy ({str(d['environment']).lower()})"
+        elif d.get("watched"):
+            # Nothing targeted and nothing attacking: a fall, drowning, lava or fatigue.
+            cause = "no enemy seen: most likely a fall or other damage from the world"
         else:
             cause = "cause not recorded"
         lines.append(f"  {d.get('at')} {where} — {cause}" + (" [grouped]" if d.get("grouped") else ""))

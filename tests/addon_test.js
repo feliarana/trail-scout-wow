@@ -356,7 +356,7 @@ test("upkeep alerts: unspent talent point out of combat only, full bags, low dur
     assert(not STUB.said("unspent talent point"), "talent alert fired in combat")
     STUB.inCombat = false
     STUB.fire("PLAYER_REGEN_ENABLED")
-    STUB.advance(2)
+    STUB.advance(6)
     assert(STUB.said("1 unspent talent point"), "talent alert missing out of combat")
   `);
   withAddon(`
@@ -374,6 +374,30 @@ test("upkeep alerts: unspent talent point out of combat only, full bags, low dur
   `);
 });
 
+test("plan: a route's notes are printed and the talent alert names the planned talent", () => {
+  withAddon(ONE_ITEM + `
+    STUB.installTomTom()
+    STUB.talentPoints = 1
+    TrailScoutRoute = { title = "Plan", createdAt = "2026-11-24 14:00:00", loop = false,
+      points = { { m = 1424, x = 61, y = 20, label = "1. Tarren Mill", kind = "poi" } },
+      notes = { "Auction house: 1 Lesser Troll's Blood Elixir" },
+      talents = { "Missing Talent", "endurance training" } }
+  `, LOGIN + `
+    login()
+    STUB.advance(30)
+    -- The point is spent and a new one arrives: the alert fires again, now with the tree read.
+    STUB.talentPoints = 0
+    STUB.advance(30)
+    STUB.talentPoints = 1
+    STUB.advance(30)
+    assert(STUB.said("your plan says Endurance Training (3/5)"), "planned talent not named in the alert")
+    STUB.clearChat()
+    slash("route")
+    assert(STUB.said("plan note: Auction house: 1 Lesser Troll's Blood Elixir"), "route note not printed")
+    assert(STUB.said("talent point goes into Endurance Training"), "planned talent not printed with the route")
+  `);
+});
+
 test("hunter alerts: low ammo and unhappy pet, in Spanish on an esMX client", () => {
   withAddon(`
     STUB.locale = "esMX"
@@ -388,12 +412,21 @@ test("hunter alerts: low ammo and unhappy pet, in Spanish on an esMX client", ()
   `);
 });
 
-test("the copy box summary is English data whatever the client language", () => {
-  withAddon(ONE_ITEM + `STUB.locale = "esMX"`, LOGIN + `
+test("the copy box summary follows the client language", () => {
+  withAddon(ONE_ITEM, LOGIN + `
     slash("where do I go next?")
     local text = TrailScoutCopyFrame.box.text
     assert(text:find("FX1", 1, true) and text:find("level 30", 1, true), "summary header missing")
-    assert(text:find("QUESTION: where do I go next?", 1, true))
+    assert(text:find("QUESTION: where do I go next?", 1, true) and text:find("friends online: none", 1, true))
+  `);
+  withAddon(ONE_ITEM + `STUB.locale = "esMX"`, LOGIN + `
+    slash("where do I go next?")
+    local text = TrailScoutCopyFrame.box.text
+    assert(text:find("FX1", 1, true) and text:find("nivel 30", 1, true), "summary header missing or untranslated")
+    assert(text:find("PREGUNTA: where do I go next?", 1, true))
+    assert(text:find("amigos conectados: ninguno", 1, true) and text:find("bolsas: ", 1, true)
+      and text:find("talentos (0 sin gastar)", 1, true), "summary lines must be in Spanish")
+    assert(not text:find("free bag slots", 1, true) and not text:find("gear: ", 1, true), "English left in the summary")
     assert(TrailScoutDB.question == "where do I go next?")
     -- The box says what the text is, in the client language, with its length.
     assert(TrailScoutCopyFrame.info.text:find("Resumen de tu personaje (" .. #text .. " caracteres)", 1, true))
@@ -485,13 +518,14 @@ test("/scout route: one waypoint per stop, arrow on the current one, advancing b
   `);
 });
 
-test("/scout route: a reload resumes at the saved stop, a new route is announced once", () => {
+test("/scout route: a new route starts by itself, a reload resumes at the saved stop", () => {
   withAddon(ONE_ITEM + ROUTE + `
     STUB.installTomTom()
     STUB.x, STUB.y = 0.30, 0.30
   `, LOGIN + `
     login()
-    assert(STUB.said("new route loaded: Route: Hillsbrad (3 stops)"), "new route not announced")
+    assert(STUB.said("Route: Hillsbrad") and STUB.said("3 stops.") and STUB.arrow == "1. Tarren Mill", "new route not started")
+    for _, w in pairs(STUB.waypoints) do assert(w.cleardistance == 0, "TomTom may drop a stop on arrival") end
     slash("route 2")
     assert(STUB.arrow == "2. Mudsnout Blossoms" and STUB.waypointCount() == 2)
 
@@ -500,10 +534,42 @@ test("/scout route: a reload resumes at the saved stop, a new route is announced
     STUB.clearChat()
     login()
     assert(STUB.arrow == "2. Mudsnout Blossoms", "route not resumed after reload")
-    assert(not STUB.said("new route loaded"), "a resumed route must not be announced again")
+    assert(not STUB.said("3 stops."), "a resumed route must not be announced again")
 
     slash("route clear")
     assert(STUB.waypointCount() == 0 and STUB.said("route cleared."))
+  `);
+});
+
+test("/scout route: a stop tied to a quest is skipped once the quest log says it is done", () => {
+  withAddon(ONE_ITEM + `
+    TrailScoutRoute = { title = "Route: Needles", createdAt = "2026-11-25 07:47:22", loop = false, points = {
+      { m = 1424, x = 17, y = 38, label = "1. Kill Rok'Alim", kind = "task", done = { { 1151, "complete" } } },
+      { m = 1424, x = 54, y = 41, label = "2. Dorn: Test of Strength", kind = "turnin", done = { { 1151, "gone" } } },
+      { m = 1424, x = 45, y = 49, label = "3. Fly to Ratchet", kind = "task" },
+    } }
+    STUB.installTomTom()
+    STUB.x, STUB.y = 0.90, 0.90
+    STUB.quests = { { id = 1151, title = "Test of Strength", level = 30, complete = true },
+                    { id = 549, title = "Other", level = 22 } }
+  `, LOGIN + `
+    login()
+    assert(STUB.said("already done, skipped: 1. Kill Rok'Alim"), "finished stop not skipped")
+    assert(STUB.arrow == "2. Dorn: Test of Strength", "arrow not on the turn-in")
+
+    -- Turned in far from the stop's pin: the route moves on by itself.
+    -- The quest log is only read again after the client says it changed.
+    STUB.advance(12)
+    assert(STUB.arrow == "2. Dorn: Test of Strength")
+    table.remove(STUB.quests, 1)
+    STUB.fire("QUEST_LOG_UPDATE")
+    STUB.advance(4)
+    assert(STUB.arrow == "3. Fly to Ratchet", "turn-in not ticked off: " .. tostring(STUB.arrow))
+
+    -- An empty quest log (not loaded yet) proves nothing.
+    STUB.quests = {}
+    slash("route 2")
+    assert(STUB.arrow == "2. Dorn: Test of Strength", "skipped on an empty quest log")
   `);
 });
 
@@ -527,6 +593,41 @@ const ROUTE_QUESTS = `
     objectives = { { { 2300, "Farmers slain" } }, nil, { { 3502 } } },
     finishedBy = { { 2216 }, nil } }
 `;
+
+test("/scout route list and map: every stop in chat, and the world map on any of them", () => {
+  withAddon(ONE_ITEM + ROUTE + `
+    STUB.installTomTom()
+  `, LOGIN + `
+    slash("route list")
+    assert(STUB.said(">> 1. Tarren Mill"), "current stop not marked in the list")
+    assert(STUB.said("3. Lydon: Elixir of Agony"), "last stop missing from the list")
+    slash("route map 3")
+    assert(STUB.mapOpened == 1424, "world map not opened on the stop's zone")
+    assert(STUB.said("world map opened on 3. Lydon"), "opened stop not named")
+    slash("route map 9")
+    assert(STUB.said("there is no stop 9"), "missing stop not reported")
+  `);
+});
+
+test("Route page: stops as rows, a click opens the world map, Go and Next move the route", () => {
+  withAddon(ONE_ITEM + ROUTE + `
+    STUB.installTomTom()
+    TrailScoutRoute.notes = { "Buy 1 potion" }
+  `, LOGIN + `
+    slash("config")
+    local frame = TrailScoutOptionsFrame
+    STUB.click(frame.tabs.route)
+    assert(frame.page == "route", "Route tab did not open its page")
+    assert(#frame.routeRows == 3, "expected one row per stop")
+    assert(frame.routeRows[3].label:GetText():find("3. Lydon", 1, true), "stop label missing")
+    assert(frame.routeNotes:GetText():find("Buy 1 potion", 1, true), "plan note missing from the page")
+    STUB.click(frame.routeRows[3])
+    assert(STUB.mapOpened == 1424, "clicking a stop did not open the world map")
+    STUB.click(frame.routeRows[2].go)
+    assert(STUB.said("next stop: 2. Mudsnout Blossoms"), "Go did not make the stop current")
+    assert(frame.routeRows[2].label:GetText():find(">> 2.", 1, true), "current stop not marked")
+  `);
+});
 
 test("route import: a line from an AI chat becomes a route placed from Questie's data", () => {
   withAddon(ONE_ITEM + QUESTIE + ROUTE_QUESTS + `
@@ -823,13 +924,21 @@ test("/whereis: old aliases still work and the link is translated on esMX", () =
 test("pet happiness is read from C_PetInfo on Forever, with the pet's diet", () => {
   withAddon(ONE_ITEM + `
     STUB.installPetInfo()
-    STUB.pet = { name = "Boar", level = 29, happiness = 1, foods = { "Meat", "Fish" } }
+    Enum = Enum or {}
+    Enum.SpellBookItemType = { Spell = 1, PetAction = 2 }
+    PET_ACTION_FOLLOW = "Follow"
+    STUB.pet = { name = "Boar", level = 29, happiness = 1, foods = { "Meat", "Fish" },
+                 abilities = { { "Bite", "Rank 4" }, { "Growl", "Rank 4" }, { "Follow", "" }, { "Charge", "" } }, training = { 120, 95 } }
   `, LOGIN + `
     login()
     assert(STUB.said("Pet is unhappy"), "the unhappy alert must fire from C_PetInfo data")
     local pet = TrailScoutDB.pet
     assert(pet.happiness == 1 and pet.damagePercent == 75, "happiness missing from the snapshot")
     assert(pet.foodTypes[1] == "Meat" and pet.foodTypes[2] == "Fish", "diet missing from the snapshot")
+    assert(#pet.abilities == 3 and pet.abilities[1].name == "Bite" and pet.abilities[1].rank == "Rank 4",
+      "the pet's abilities must be in the snapshot, without its commands")
+    assert(pet.abilities[3].name == "Charge" and pet.abilities[3].rank == nil, "an empty rank is left out")
+    assert(pet.trainingPoints == 25, "unspent training points missing")
     STUB.clearChat()
     STUB.pet.happiness = 3
     STUB.advance(400)
@@ -851,6 +960,29 @@ test("recipes are filed under their own profession, not the window that was open
     STUB.fire("TRADE_SKILL_SHOW")
     assert(recipes["Fishing"] == nil, "First Aid recipes were saved under Fishing")
     assert(#recipes["First Aid"].list == 2)
+  `);
+});
+
+test("recipes keep what they take and make, through either client API", () => {
+  withAddon(ONE_ITEM + `STUB.installTradeSkills()`, LOGIN + `
+    STUB.recipeIDs[1] = { name = "Heavy Armor Kit", profession = "Leatherworking", difficulty = 1, makes = 4265, count = 1,
+                          reagents = { { id = 4234, n = 5, name = "Heavy Leather" }, { id = 2321, n = 1, name = "Fine Thread" },
+                                       { id = 9999, n = 1, name = "Optional", optional = true } } }
+    STUB.recipeIDs[2] = { name = "Old Trick", profession = "Leatherworking", difficulty = 3 }
+    STUB.openProfession = "Leatherworking"
+    STUB.fire("TRADE_SKILL_SHOW")
+    local kit = TrailScoutHistory.recipes["Leatherworking"].list[1]
+    assert(kit.makes == 4265 and kit.count == 1, "what the recipe makes")
+    assert(#kit.reagents == 2, "optional slots are not part of the cost")
+    assert(kit.reagents[1].id == 4234 and kit.reagents[1].n == 5)
+    assert(TrailScoutHistory.recipes["Leatherworking"].list[2].reagents == nil, "a recipe without data stays plain")
+
+    -- A client without schematics answers reagent by reagent.
+    STUB.oldReagentApi = true
+    STUB.recipeIDs[1].reagents[3] = nil
+    STUB.fire("TRADE_SKILL_SHOW")
+    kit = TrailScoutHistory.recipes["Leatherworking"].list[1]
+    assert(kit.makes == 4265 and #kit.reagents == 2 and kit.reagents[2].id == 2321 and kit.reagents[2].name == "Fine Thread")
   `);
 });
 
@@ -1305,6 +1437,52 @@ test("/scout macro: writes a macro with the nearby quest mobs, nearest one winni
   `);
 });
 
+test("/scout macro: it is only worked out again when the quest log changed or the player moved", () => {
+  withAddon(ONE_ITEM + MACRO_QUESTS, LOGIN + `
+    login()
+    slash("macro")
+    STUB.advance(25)  -- the first periodic tick notes where the player stands
+    local lookups = 0
+    local find = GetMacroIndexByName
+    function GetMacroIndexByName(name) lookups = lookups + 1 return find(name) end
+
+    STUB.advance(65)  -- three periodic ticks, standing still, nothing new in the log
+    assert(lookups == 0, "refreshed with nothing changed: " .. lookups)
+
+    -- A burst of quest log events is one refresh, two seconds later.
+    for _ = 1, 6 do STUB.fire("QUEST_LOG_UPDATE") end
+    STUB.advance(3)
+    assert(lookups == 1, "after a burst: " .. lookups)
+    -- The client keeps sending them: the next refresh waits ten seconds from the last one.
+    STUB.fire("QUEST_LOG_UPDATE")
+    STUB.advance(5)
+    STUB.fire("QUEST_LOG_UPDATE")
+    assert(lookups == 1, "refreshed again within the pause: " .. lookups)
+    STUB.advance(6)
+    assert(lookups == 2, "the owed refresh did not run: " .. lookups)
+    STUB.advance(45)
+    assert(lookups == 2, "nothing changed since: " .. lookups)
+
+    -- Walking far enough is a reason too; a few steps are not.
+    STUB.x = STUB.x + 0.001
+    STUB.advance(21)
+    assert(lookups == 2, "a few steps refreshed it: " .. lookups)
+    STUB.x = STUB.x + 0.05
+    STUB.advance(21)
+    assert(lookups == 3, "moving did not refresh it: " .. lookups)
+
+    -- A change during a fight is written by the first tick after it.
+    STUB.quests[1].complete = true
+    STUB.inCombat = true
+    STUB.fire("QUEST_LOG_UPDATE")
+    STUB.advance(12)
+    assert(STUB.macros[1].body:find("Boulderfist Ogre", 1, true), "macro changed in combat")
+    STUB.inCombat = false
+    STUB.advance(21)
+    assert(not STUB.macros[1].body:find("Boulderfist Ogre", 1, true), "the change made in combat was lost")
+  `);
+});
+
 test("/scout macro: follows the quest log, stays out of combat, and can be switched off", () => {
   withAddon(ONE_ITEM + MACRO_QUESTS, LOGIN + `
     login()
@@ -1452,6 +1630,296 @@ test("the mob book stays under its cap, dropping the mobs seen longest ago", () 
   `);
 });
 
+test("ability use: casts of the player and the pet are counted by name, with the fights", () => {
+  withAddon(ONE_ITEM, LOGIN + `
+    login()
+    STUB.spellNames[3044], STUB.spellNames[2649] = "Arcane Shot", "Growl"
+    STUB.fire("PLAYER_REGEN_DISABLED")
+    STUB.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 3044)
+    STUB.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 3044)
+    STUB.fire("UNIT_SPELLCAST_SUCCEEDED", "pet", "Cast-3", 2649)
+    STUB.fire("UNIT_SPELLCAST_SUCCEEDED", "target", "Cast-4", 3044)  -- someone else's cast
+    STUB.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-5", 99999)  -- a spell with no name
+    local casts = TrailScoutHistory.casts
+    assert(casts.fights == 1 and type(casts.since) == "string", "fights: " .. tostring(casts.fights))
+    assert(casts.player["Arcane Shot"].n == 2 and casts.player["Arcane Shot"].id == 3044)
+    assert(casts.pet["Growl"].n == 1)
+    local names = 0
+    for _ in pairs(casts.player) do names = names + 1 end
+    assert(names == 1, "player abilities: " .. names)
+    SlashCmdList["TRAILSCOUT"]("")
+    assert(TrailScoutDB.casts.player["Arcane Shot"].n == 2, "casts missing from the snapshot")
+  `);
+});
+
+test("addon load: two samples 30 seconds apart rank the loaded addons and go to the copy box", () => {
+  withAddon(ONE_ITEM, LOGIN + `
+    login()
+    local names = { "Details", "TomTom", "Sleeper" }
+    STUB.addonMem = { Details = 10240, TomTom = 2048, Sleeper = 99999 }
+    function GetNumAddOns() return #names end
+    function GetAddOnInfo(i) return names[i], names[i] end
+    function IsAddOnLoaded(i) return names[i] ~= "Sleeper" end
+    function UpdateAddOnMemoryUsage() end
+    function GetAddOnMemoryUsage(name) return STUB.addonMem[name] end
+    function GetFramerate() return 41.4 end
+    function GetNetStats() return 0, 0, 30, 45 end
+    STUB.clearChat()
+    SlashCmdList["TRAILSCOUT"]("addons load")
+    SlashCmdList["TRAILSCOUT"]("addons load")  -- a second run while measuring does nothing
+    STUB.addonMem.Details = 10240 + 3000
+    STUB.addonMem.TomTom = 2048 + 30
+    STUB.advance(31)
+    local report = TrailScoutHistory.addonLoad
+    assert(report and report.by == "grow", "no report, or sorted by " .. tostring(report and report.by))
+    assert(report.loaded == 2 and #report.addons == 2, "loaded: " .. tostring(report.loaded))
+    assert(report.addons[1].name == "Details" and report.addons[1].grow > 90, "first: " .. report.addons[1].name)
+    assert(report.fps == 41 and report.world == 45, "fps " .. tostring(report.fps))
+    assert(STUB.said("Details: 12.9 MB"), "report line not printed")
+    assert(STUB.said("scriptProfile"), "no hint about CPU profiling")
+
+    -- With script profiling on, CPU time decides the order.
+    function GetCVar(name) return name == "scriptProfile" and "1" or nil end
+    function UpdateAddOnCPUUsage() end
+    STUB.addonCpu = { Details = 100, TomTom = 100 }
+    function GetAddOnCPUUsage(name) return STUB.addonCpu[name] end
+    SlashCmdList["TRAILSCOUT"]("addons load")
+    STUB.addonCpu.TomTom = 100 + 900
+    STUB.advance(31)
+    report = TrailScoutHistory.addonLoad
+    assert(report.by == "cpu" and report.addons[1].name == "TomTom", "cpu order: " .. report.addons[1].name)
+    SlashCmdList["TRAILSCOUT"]("")
+    assert(TrailScoutDB.addonLoad.by == "cpu", "report missing from the snapshot")
+  `);
+});
+
+// Client functions the addon load report reads; STUB.addonNames / addonMem drive them.
+const ADDON_API = `
+  STUB.addonNames = { "Details", "TomTom" }
+  STUB.addonMem = { Details = 10240, TomTom = 2048 }
+  STUB.notLoaded = {}
+  function GetNumAddOns() return #STUB.addonNames end
+  function GetAddOnInfo(i) return STUB.addonNames[i], STUB.addonNames[i] end
+  function IsAddOnLoaded(i) return not STUB.notLoaded[STUB.addonNames[i]] end
+  function UpdateAddOnMemoryUsage() end
+  function GetAddOnMemoryUsage(name) return STUB.addonMem[name] end
+  function GetFramerate() return 41.4 end
+  function GetNetStats() return 0, 0, 30, 45 end
+`;
+
+test("addon load: the report is in Spanish on an esMX client, in chat and in the copy box", () => {
+  withAddon(ONE_ITEM + ADDON_API + `STUB.locale = "esMX"`, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash("addons carga")
+    assert(STUB.said("midiendo la carga de addons durante 30 segundos"), "start message not in Spanish")
+    slash("addons load")
+    assert(STUB.said("ya está midiendo"), "a second run must say it is already measuring")
+    -- It allocates 600 KB and the collector takes it all back before the end: still 600 KB.
+    STUB.addonMem.Details = 10240 + 600
+    STUB.advance(10)
+    STUB.addonMem.Details = 10240
+    STUB.advance(21)
+    assert(STUB.said("carga de addons en 30 s: 2 addons, 12.0 MB, 41 fps, ordenados por memoria reservada."), "header not in Spanish")
+    assert(STUB.said("1. Details: 10.0 MB, 20.0 KB/s"), "first line")
+    assert(STUB.said("2. TomTom: 2.0 MB, 0.0 KB/s"), "second line")
+    assert(STUB.said("/console scriptProfile 1"), "CPU hint missing")
+    -- The report arrives while the player is busy: no box takes the keyboard, a link opens it.
+    assert(not (TrailScoutCopyFrame and TrailScoutCopyFrame.shown), "the copy box must not open by itself")
+    assert(STUB.said("reporte completo, listo para pegárselo a alguien:") and STUB.said("|Haddon:TrailScout:load|h[Copiar el reporte]|h"), "link line")
+    STUB.clickLink("addon:TrailScout:load")
+    assert(TrailScoutCopyFrame.shown, "the link opens the copy box")
+    local text = TrailScoutCopyFrame.box.text
+    assert(text:find("carga de addons en 30 s", 1, true) and text:find(" | 2. TomTom: 2.0 MB", 1, true), "copy box: " .. text)
+    assert(text:find("^TrailScout %d%d%d%d%-%d%d%-%d%d %d%d:%d%d "), "the pasted report says when it was measured")
+    assert(not text:find(string.char(10), 1, true), "the copy box is one line")
+    assert(TrailScoutCopyFrame.info.text:find("Reporte de carga de addons (" .. #text .. " caracteres)", 1, true), TrailScoutCopyFrame.info.text)
+    -- Once it finished, it can be run again.
+    STUB.clearChat()
+    slash("addons load")
+    assert(STUB.said("midiendo la carga"), "it must start again after a report")
+  `);
+});
+
+test("addon load: the client's own profiler sorts by time per frame and needs no CVar", () => {
+  withAddon(ONE_ITEM + ADDON_API, LOGIN + `
+    login()
+    Enum = Enum or {}
+    Enum.AddOnProfilerMetric = { RecentAverageTime = 1, PeakTime = 4 }
+    local times = { Details = { [1] = 0.25, [4] = 8 }, TomTom = { [1] = 1.5, [4] = 30.26 } }
+    C_AddOnProfiler = { GetAddOnMetric = function(name, kind) return times[name][kind] end }
+    STUB.clearChat()
+    slash("addons load")
+    STUB.addonMem.Details = 10240 + 9000  -- grows fast, but TomTom takes more time per frame
+    STUB.advance(31)
+    local report = TrailScoutHistory.addonLoad
+    assert(report.by == "frame" and report.addons[1].name == "TomTom", "order: " .. report.by .. " " .. report.addons[1].name)
+    assert(report.addons[1].frame == 1.5 and report.addons[1].peak == 30.3, "frame " .. tostring(report.addons[1].frame))
+    assert(report.addons[1].cpu == nil, "no CPU number without scriptProfile")
+    assert(STUB.said("1. TomTom: 2.0 MB, 0.0 KB/s, 1.50 ms/frame, peak 30.3 ms"), "line with the profiler numbers")
+    assert(STUB.said("sorted by time per frame"), "header")
+    assert(not STUB.said("scriptProfile"), "no CVar hint when the client already measures time")
+  `);
+});
+
+test("addon load: many addons, memory given back and one loaded halfway are all handled", () => {
+  withAddon(ONE_ITEM + ADDON_API, LOGIN + `
+    login()
+    for i = 1, 60 do
+      STUB.addonNames[#STUB.addonNames + 1] = "Extra" .. i
+      STUB.addonMem["Extra" .. i] = 100 + i
+    end
+    STUB.addonNames[#STUB.addonNames + 1] = "OnDemand"
+    STUB.addonMem.OnDemand = 4096
+    STUB.notLoaded.OnDemand = true
+    STUB.notLoaded.Extra60 = true
+    STUB.clearChat()
+    slash("addons load")
+    STUB.addonMem.Details = 10240 - 5000  -- the garbage collector ran
+    STUB.addonMem.Extra7 = 107 + 300
+    STUB.notLoaded.OnDemand = nil          -- loaded while measuring
+    STUB.advance(31)
+    local report = TrailScoutHistory.addonLoad
+    assert(report.loaded == 62, "loaded: " .. report.loaded)
+    assert(#report.addons == 40, "kept: " .. #report.addons)
+    assert(report.addons[1].name == "Extra7" and report.addons[1].grow == 10, "first: " .. report.addons[1].name)
+    local byName = {}
+    for i, row in ipairs(report.addons) do byName[row.name] = i end
+    assert(report.addons[byName.OnDemand].grow == 0, "an addon with no first sample has no growth")
+    assert(report.addons[byName.OnDemand].mem == 4096)
+    assert(report.addons[byName.Details].grow == 0 and report.addons[byName.Details].mem == 5240, "memory given back is not negative growth")
+    assert(not byName.Extra60, "an addon that is not loaded is not measured")
+    local printed = 0
+    for _, line in ipairs(STUB.chat) do if line:find("KB/s", 1, true) then printed = printed + 1 end end
+    assert(printed == 8, "chat lines: " .. printed)
+    slash("addons copy")
+    local _, inBox = TrailScoutCopyFrame.box.text:gsub("KB/s", "")
+    assert(inBox == 40, "copy box lines: " .. inBox)
+    -- The report survives into the snapshot as plain data.
+    slash("")
+    assert(#TrailScoutDB.addonLoad.addons == 40 and TrailScoutDB.addonLoad.memory > 0)
+  `);
+});
+
+test("the snapshot says what it cost to build, heaviest sections first", () => {
+  withAddon(ONE_ITEM + `
+    -- Every reading is 10 KB above the last, so each section "allocates" 10 KB.
+    STUB.kb = 0
+    function collectgarbage(what) STUB.kb = STUB.kb + 10 return STUB.kb end
+    function debugprofilestop() return STUB.kb / 4 end
+  `, LOGIN + `
+    login()
+    local cost = TrailScoutDB.buildCost
+    assert(type(cost) == "table" and cost.kb > 100 and cost.ms > 0, "no build cost in the snapshot")
+    assert(#cost.top == 8 and cost.top[1].key and cost.top[1].kb == 10 and cost.top[1].ms == 2.5, "top sections")
+    collectgarbage = function() error("not allowed here") end
+    slash("")
+    assert(TrailScoutDB.buildCost.kb == 0 and TrailScoutDB.level == 30, "a client without the call still builds the snapshot")
+  `);
+});
+
+test("the snapshot says where the addon's memory goes, by event and timer", () => {
+  withAddon(ONE_ITEM + `
+    STUB.kb = 0
+    function collectgarbage(what) STUB.kb = STUB.kb + 10 return STUB.kb end
+  `, LOGIN + `
+    login()
+    for _ = 1, 5 do STUB.fire("QUEST_LOG_UPDATE") end
+    STUB.advance(60)
+    slash("")
+    local cost = TrailScoutDB.selfCost
+    assert(type(cost) == "table" and cost.seconds >= 60 and cost.kbPerSecond > 0, "no self cost in the snapshot")
+    local byKey = {}
+    for _, row in ipairs(cost.top) do byKey[row.key] = row end
+    assert(byKey.QUEST_LOG_UPDATE and byKey.QUEST_LOG_UPDATE.n == 5, "events are booked by name")
+    assert(byKey["timer: combat"] and byKey["timer: combat"].n >= 60, "the one-second timer is booked")
+    assert(byKey["timer: snapshot and macro"], "the snapshot timer is booked")
+    assert(#cost.top <= 12 and cost.top[1].kb >= cost.top[2].kb, "heaviest first")
+  `);
+});
+
+test("upkeep alerts: an event that never stops asks for one check every five seconds, not one a second", () => {
+  withAddon(ONE_ITEM + `
+    STUB.kb = 0
+    function collectgarbage(what) STUB.kb = STUB.kb + 10 return STUB.kb end
+  `, LOGIN + `
+    login()
+    for _ = 1, 60 do          -- a hunter's pet reports its happiness about once a second
+      STUB.fire("UNIT_HAPPINESS", "pet")
+      STUB.advance(1)
+    end
+    slash("")
+    local checks
+    for _, row in ipairs(TrailScoutDB.selfCost.top) do if row.key == "alerts" then checks = row.n end end
+    assert(checks and checks >= 11 and checks <= 15, "alert checks in a minute: " .. tostring(checks))
+  `);
+});
+
+test("the copy box keeps its text: a key typed over the selection does not erase it", () => {
+  withAddon(ONE_ITEM + ADDON_API, LOGIN + `
+    login()
+    slash("what now?")
+    local box = TrailScoutCopyFrame.box
+    local summary = box.text
+    assert(#summary > 50, "summary expected")
+    box.text = "w"                        -- the player was walking: the key replaced the selection
+    box.scripts.OnTextChanged(box, true)
+    assert(box.text == summary and box.cursor == 0, "the summary must come back")
+    box.text = ""                         -- backspace
+    box.scripts.OnTextChanged(box, true)
+    assert(box.text == summary, "the summary must come back after deleting it")
+    box.scripts.OnTextChanged(box, false)  -- the addon's own SetText is left alone
+    assert(box.text == summary)
+
+    -- A report from an earlier session can still be copied; with none, it says how to get one.
+    STUB.clearChat()
+    slash("addons copy")
+    assert(STUB.said("no addon load report yet: type /scout addons load."), "hint without a report")
+    assert(box.text == summary, "nothing new in the box")
+    TrailScoutHistory.addonLoad = { at = "2026-11-30 12:00", seconds = 30, by = "grow", loaded = 1, memory = 2048, fps = 60,
+                                    addons = { { name = "TomTom", mem = 2048, grow = 1.5 } } }
+    slash("addons copiar")
+    assert(box.text == "TrailScout 2026-11-30 12:00 addon load over 30 s: 1 addons, 2.0 MB, 60 fps, sorted by memory allocated. | 1. TomTom: 2.0 MB, 1.5 KB/s", box.text)
+    box.text = "x"
+    box.scripts.OnTextChanged(box, true)
+    assert(box.text:find("1. TomTom", 1, true), "the report comes back too")
+  `);
+});
+
+test("addon load: a client with no addon memory API or no timers does not break", () => {
+  withAddon(ONE_ITEM, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash("addons load")
+    STUB.advance(31)
+    local report = TrailScoutHistory.addonLoad
+    assert(report and report.loaded == 0 and #report.addons == 0, "empty report expected")
+    assert(STUB.said("0 addons, 0.0 MB, 0 fps"), "header for an empty report")
+    TrailScoutHistory.addonLoad = nil
+    C_Timer.After = nil
+    slash("addons load")
+    assert(STUB.said("no timers"), "no message without timers")
+    assert(TrailScoutHistory.addonLoad == nil)
+  `);
+});
+
+test("/scout addons: still lists the loaded addons that do the same job", () => {
+  withAddon(ONE_ITEM + ADDON_API + `
+    STUB.addonNames = { "Bagnon", "Baganator", "Details", "Details_Streamer", "AdiBags" }
+    STUB.notLoaded.AdiBags = true
+  `, LOGIN + `
+    login()
+    STUB.clearChat()
+    slash("addons")
+    assert(STUB.said("4 addons loaded (of 5 installed)."), "count line")
+    assert(STUB.said("Bagnon, Baganator"), "the two bag addons")
+    assert(not STUB.said("Damage meters"), "a plugin is not a second damage meter")
+    assert(not STUB.said("measuring"), "plain /scout addons must not start a measurement")
+    slash("")
+    assert(#TrailScoutDB.addons.loaded == 4 and TrailScoutDB.addons.total == 5)
+  `);
+});
+
 test("pet food: a vendor that sells what the pet eats warns when the bags are short of it", () => {
   withAddon(`
     local haunch = STUB.item({ id = 2287, name = "Haunch of Meat", type = "Consumable" })
@@ -1496,7 +1964,7 @@ test("quest log almost full: warned once, naming the gray quests that are not fi
     assert(not STUB.said("Quest log almost full"), "warned with four entries free")
     STUB.quests[37] = { id = 200, title = "One more", level = 34 }
     STUB.fire("BAG_UPDATE_DELAYED")
-    STUB.advance(2)
+    STUB.advance(6)
     assert(STUB.said("Quest log almost full (37/40). Low-level quests you could drop: Naga at the Zoram Strand, Stonetalon Standstill."),
       "no quest log warning: " .. table.concat(STUB.chat, " | "))
     STUB.clearChat()
@@ -1718,7 +2186,7 @@ test("a death takes its killer from the game's death recap, even when it arrives
 const CHECK = `
   local function check()
     STUB.fire("BAG_UPDATE_DELAYED")
-    STUB.advance(2)
+    STUB.advance(6)  -- checks are at least five seconds apart
   end
 `;
 
@@ -1861,5 +2329,80 @@ test("/scout ready: one line of what is short, said to the group; TrailScout mem
     STUB.clearChat()
     STUB.fire("CHAT_MSG_ADDON", "TrailScout", "Q2\tPorla: gear 95%, bags 20 free, bandages 12 - ready", "PARTY", "Porla-Realm")
     assert(STUB.said("Porla: gear 95%, bags 20 free, bandages 12 - ready"))
+  `);
+});
+
+// A chain of three: 100 -> 101 -> 102, each started by its own NPC.
+const PREREQ_CHAIN = `
+  STUB.installQuestie()
+  STUB.zoneMaps[1267] = { 3000, 2000 }
+  STUB.questie.npcs[7001] = { name = "First Giver", zone = 267, x = 20.5, y = 30.5, dist = 100 }
+  STUB.questie.npcs[7002] = { name = "Second Giver", zone = 267, x = 40.5, y = 50.5, dist = 100 }
+  STUB.questie.npcs[7003] = { name = "Third Giver", zone = 267, x = 60.5, y = 70.5, dist = 100 }
+  STUB.questie.quests[100] = { name = "Chain One", startedBy = { { 7001 } } }
+  STUB.questie.quests[101] = { name = "Chain Two", startedBy = { { 7002 } }, preQuestSingle = { 100 } }
+  STUB.questie.quests[102] = { name = "Chain Three", startedBy = { { 7003 } }, preQuestSingle = { 101 } }
+`;
+
+test("quest share blocked by a prerequisite: the sharer sees the chain, the member where to start", () => {
+  withAddon(ONE_ITEM + PREREQ_CHAIN, LOGIN + `
+    login()
+    STUB.inGroup = true
+    STUB.clearChat()
+    -- We share 102; the game says Porla lacks an earlier quest.
+    STUB.selectedQuest = 102
+    QuestLogPushQuest()
+    STUB.fire("CHAT_MSG_SYSTEM", "Porla Gorda todavía no ha completado todas las misiones requeridas para esa misión.", "", "", "")
+    assert(STUB.said("Porla Gorda cannot take Chain Three yet"), "no failure line")
+    assert(STUB.said("quest before it: Chain Two (101) - Second Giver"), "no previous quest")
+    assert(STUB.said("the chain begins at: Chain One (100) - First Giver"), "no chain start")
+    local sent = STUB.addonSent[#STUB.addonSent]
+    assert(sent.text == "P1\\t102\\tPorla Gorda", sent.text)
+
+    -- An unrelated system line, or one long after the push, does nothing.
+    STUB.clearChat()
+    STUB.fire("CHAT_MSG_SYSTEM", "Salvador Bilardo ya está en esa misión.")
+    assert(#STUB.chat == 0, "reacted to another system line")
+
+    -- The client's own string is read too, whatever its wording.
+    ERR_QUEST_PUSH_PREREQUISITE_TO_RECIPIENT_S = "%s (test) lacks earlier quests."
+    STUB.fire("UI_INFO_MESSAGE", 0, "Fatty (test) lacks earlier quests.")
+    assert(STUB.said("Fatty cannot take Chain Three yet"), "client string not matched")
+    ERR_QUEST_PUSH_PREREQUISITE_TO_RECIPIENT_S = nil
+
+    STUB.clearChat()
+    STUB.now = STUB.now + 60
+    STUB.selectedQuest = nil
+    STUB.fire("CHAT_MSG_SYSTEM", "Porla Gorda todavía no ha completado todas las misiones requeridas para esa misión.")
+    assert(#STUB.chat == 0, "reacted long after the share")
+
+    -- A client whose GetSelectedQuest gives 0: the log selection names the quest.
+    STUB.selectedQuest = 0
+    STUB.quests = { { id = 102, title = "Chain Three", level = 30 } }
+    GetQuestLogSelection = function() return 1 end
+    QuestLogPushQuest()
+    STUB.fire("CHAT_MSG_SYSTEM", "Porla Gorda todavía no ha completado todas las misiones requeridas para esa misión.")
+    assert(STUB.said("Porla Gorda cannot take Chain Three yet"), "selection fallback")
+    assert(#TrailScoutHistory.shareLog > 0, "nothing logged")
+    GetQuestLogSelection, STUB.quests = nil, {}
+    STUB.clearChat()
+    STUB.now = STUB.now + 60
+
+    -- On the member's side: they did 100, so 101 is where to start.
+    STUB.completedQuests = { 100 }
+    STUB.fire("CHAT_MSG_ADDON", "TrailScout", "P1\\t102\\tSomeoneElse", "PARTY", "Porla-Realm")
+    assert(#STUB.chat == 0, "answered a request meant for someone else")
+    STUB.fire("CHAT_MSG_ADDON", "TrailScout", "P1\\t102\\tTester", "PARTY", "Porla-Realm")
+    assert(STUB.said("Porla tried to share Chain Three with you. Earlier quests missing: 1."), "no member line")
+    assert(STUB.said("Chain Two (101) - Second Giver, Hillsbrad Foothills 40.5, 50.5"), "no start place")
+    local reply = STUB.addonSent[#STUB.addonSent]
+    assert(reply.text:find("^P2\\tPorla\\tTester: 1 earlier quests missing for Chain Three. Starts with Chain Two"), reply.text)
+
+    -- The answer is shown only to the sharer it is addressed to.
+    STUB.clearChat()
+    STUB.fire("CHAT_MSG_ADDON", "TrailScout", "P2\\tSomeoneElse\\tPorla: 2 missing", "PARTY", "Porla-Realm")
+    assert(#STUB.chat == 0, "showed an answer meant for someone else")
+    STUB.fire("CHAT_MSG_ADDON", "TrailScout", "P2\\tTester\\tPorla: 2 missing", "PARTY", "Porla-Realm")
+    assert(STUB.said("Porla: 2 missing"))
   `);
 });
