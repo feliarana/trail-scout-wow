@@ -620,6 +620,7 @@ test("/scout route: Shortest Path Forever leads when installed, TomTom keeps the
     STUB.installTomTom()
     STUB.x, STUB.y = 0.30, 0.30
   `, LOGIN + `
+    slash("route path on")
     slash("route")
     local call = STUB.pathCalls[#STUB.pathCalls]
     assert(call and call.owner == "TrailScout" and call.title == "1. Tarren Mill", "stop not handed to Shortest Path")
@@ -652,14 +653,15 @@ test("Route page: a switch chooses between Shortest Path's way and TomTom's arro
     STUB.x, STUB.y = 0.30, 0.30
   `, LOGIN + `
     slash("route")
+    assert(#STUB.pathCalls == 0 and STUB.arrow == "1. Tarren Mill", "the straight arrow is the default")
     slash("options")
     local frame = TrailScoutOptionsFrame
     STUB.click(frame.tabs.route)
-    assert(frame.routePath.checked == true, "the real path must be on by default")
+    assert(frame.routePath.checked ~= true, "the real path must be off by default")
+    STUB.click(frame.routePath)
+    assert(TrailScoutHistory.routePath == true and STUB.arrow == nil, "switching on must hand the stop over")
     STUB.click(frame.routePath)
     assert(TrailScoutHistory.routePath == false and STUB.arrow == "1. Tarren Mill", "switching off must bring TomTom's arrow back")
-    STUB.click(frame.routePath)
-    assert(TrailScoutHistory.routePath == true and STUB.arrow == nil, "switching on must hand the stop over again")
   `);
   // Without Shortest Path the switch is unticked and says what it needs.
   withAddon(ONE_ITEM + ROUTE + `
@@ -679,6 +681,7 @@ test("/scout route: a stop Shortest Path refuses keeps TomTom's arrow and is off
     STUB.x, STUB.y = 0.30, 0.30
     STUB.pathAccepts = false  -- in combat
   `, LOGIN + `
+    slash("route path on")
     slash("route")
     assert(STUB.arrow == "1. Tarren Mill", "a refused stop must fall back to TomTom's arrow")
     STUB.pathAccepts = true
@@ -712,6 +715,7 @@ test("/scout route: works with Shortest Path Forever alone, without TomTom", () 
   withAddon(ONE_ITEM + ROUTE + SHORTEST_PATH + `
     STUB.x, STUB.y = 0.30, 0.30
   `, LOGIN + `
+    slash("route path on")
     slash("route")
     assert(not STUB.said("TomTom is not enabled"), "TomTom is not needed when Shortest Path leads")
     assert(STUB.pathCalls[#STUB.pathCalls].title == "1. Tarren Mill")

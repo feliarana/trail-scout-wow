@@ -5,13 +5,13 @@ is uploaded to CurseForge.
 
 ## TrailScout 1.15.0
 
-- `/scout route` follows the real way to each stop when Shortest Path Forever is installed.
-  The current stop is handed to it, so the road, the flights and the zeppelins show on both
-  maps and in its journey tracker, and its arrow leads round the walls. TomTom keeps the pins
-  of the route but its straight arrow stays off, so two arrows never disagree. With Shortest
-  Path Forever the route no longer needs TomTom. `/scout route path off` goes back to
-  TomTom's arrow, `/scout route path on` hands the stops over again; the Route page has the
-  same switch, on by default. Without Shortest Path Forever nothing changes.
+- `/scout route` can follow the real way to each stop when Shortest Path Forever is
+  installed. Switch it on with **Follow the real path** on the Route page, or
+  `/scout route path on`: the current stop is handed to that addon, so the road, the flights
+  and the zeppelins show on both maps and in its journey tracker, and its arrow leads leg by
+  leg. TomTom keeps the pins of the route but its straight arrow stays off, so two arrows
+  never disagree, and the route no longer needs TomTom. Off by default: TomTom's arrow
+  points straight at the stop and says how far it is, as before.
 
 ## TrailScout 1.14.1
 
