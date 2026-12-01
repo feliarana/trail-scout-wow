@@ -1491,6 +1491,182 @@ test("/scout macro: writes a macro with the nearby quest mobs, nearest one winni
   `);
 });
 
+test("/scout macro: the player's own targets go in first, by command or from the dialog", () => {
+  withAddon(ONE_ITEM + MACRO_QUESTS, LOGIN + `
+    login()
+    -- By name, capitals kept; the macro is written with it as the winning (last) /tar.
+    slash("macro add Khan Hratha")
+    assert(STUB.said("Scout macro, your targets: Khan Hratha."), table.concat(STUB.chat, " / "))
+    local body = STUB.macros[1].body
+    local own, quest = body:find("/tar Khan Hratha", 1, true), body:find("/tar Boulderfist Enforcer", 1, true)
+    assert(own and quest and own > quest, "the player's target must be the last /tar: " .. body)
+    assert(TrailScoutHistory.macroTargets[1] == "Khan Hratha", "saved for the next session")
+
+    -- From the current target; a player is refused; a repeat changes nothing.
+    STUB.target = { name = "Lord Kragaru" }
+    slash("macro add")
+    slash("macro add lord kragaru")
+    assert(#TrailScoutHistory.macroTargets == 2 and TrailScoutHistory.macroTargets[2] == "Lord Kragaru", "target not added once")
+    function UnitIsPlayer(unit) return unit == "target" end
+    STUB.target = { name = "Hinako" }
+    STUB.clearChat()
+    slash("macro add")
+    assert(STUB.said("Target a mob first (players cannot go in the macro)."), "a player was accepted")
+    assert(#TrailScoutHistory.macroTargets == 2)
+    UnitIsPlayer = nil
+
+    slash("macro remove khan hratha")
+    assert(#TrailScoutHistory.macroTargets == 1 and not STUB.macros[1].body:find("Khan Hratha", 1, true), "not removed")
+    slash("macro clear")
+    assert(#TrailScoutHistory.macroTargets == 0 and not STUB.macros[1].body:find("Lord Kragaru", 1, true), "not cleared")
+
+    -- The dialog: it shows the saved list, a new target fills the box, Save writes the macro.
+    slash("macro add Old Name")
+    slash("macro targets")
+    local f = TrailScoutMacroFrame
+    assert(f.shown and f.box.text == "Old Name", "dialog: " .. tostring(f.box.text))
+    STUB.target = { name = "Vidente Filo Ardiente" }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(f.box.text == "Old Name, Vidente Filo Ardiente", f.box.text)
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    assert(f.box.text == "Old Name, Vidente Filo Ardiente", "the same target twice")
+    f.box.text = "  Vidente Filo Ardiente ,, vidente filo ardiente; Gema  "   -- typed by hand, messy
+    STUB.click(f.save)
+    assert(not f.shown, "Save closes the dialog")
+    assert(#TrailScoutHistory.macroTargets == 2 and TrailScoutHistory.macroTargets[2] == "Gema", "cleaned list")
+    assert(STUB.macros[1].body:find("/tar Vidente Filo Ardiente", 1, true), "macro not rewritten from the dialog")
+    -- Closed, a new target leaves the list alone; Cancel throws the edit away.
+    STUB.target = { name = "Someone Else" }
+    STUB.fire("PLAYER_TARGET_CHANGED")
+    slash("macro targets")
+    f.box.text = "Throwaway"
+    STUB.click(f.cancel)
+    assert(#TrailScoutHistory.macroTargets == 2 and not f.shown, "Cancel must not save")
+
+    -- More names than fit: eight at most, and the macro stays within its 255 bytes.
+    slash("macro clear")
+    f.box.text = "A one, B two, C three, D four, E five, F six, G seven, H eight, I nine, J ten"
+    slash("macro targets")
+    f.box.text = "A one, B two, C three, D four, E five, F six, G seven, H eight, I nine, J ten"
+    STUB.click(f.save)
+    assert(#TrailScoutHistory.macroTargets == 8, "cap: " .. #TrailScoutHistory.macroTargets)
+    assert(#STUB.macros[1].body <= 255, "macro too long: " .. #STUB.macros[1].body)
+    -- The old orders still work, in any case.
+    slash("MACRO NoAttack")
+    assert(not STUB.macros[1].body:find("/startattack", 1, true), "noattack ignored")
+  `);
+  withAddon(ONE_ITEM + MACRO_QUESTS + `STUB.locale = "esMX"`, LOGIN + `
+    login()
+    slash("macro agregar Lord Kragaru")
+    assert(STUB.said("Macro Scout, tus objetivos: Lord Kragaru."), table.concat(STUB.chat, " / "))
+    slash("macro objetivos")
+    assert(TrailScoutMacroFrame.addTarget.text == "Agregar mi objetivo" and TrailScoutMacroFrame.save.text == "Guardar")
+  `);
+});
+
+test("/scout macro: a quest mob can be left out, by command or by unticking it in the window", () => {
+  withAddon(ONE_ITEM + MACRO_QUESTS, LOGIN + `
+    login()
+    slash("macro")
+    local function has(name) return STUB.macros[1].body:find("/tar " .. name, 1, true) ~= nil end
+    assert(has("Boulderfist Ogre") and has("Boulderfist Enforcer") and has("Highland Strider"), STUB.macros[1].body)
+
+    -- By command: the mob goes, the quest stays, and it can come back.
+    slash("macro skip Boulderfist Ogre")
+    assert(STUB.said("Scout macro, quest mobs left out: Boulderfist Ogre."), table.concat(STUB.chat, " / "))
+    assert(not has("Boulderfist Ogre") and has("Boulderfist Enforcer"), "skip: " .. STUB.macros[1].body)
+    assert(#STUB.quests == 4, "the quest log is not touched")
+    slash("macro unskip boulderfist ogre")
+    assert(has("Boulderfist Ogre"), "unskip did not bring it back")
+
+    -- The window lists the quest mobs near the player, nearest first, each with a tick.
+    slash("macro targets")
+    local f = TrailScoutMacroFrame
+    local byName = {}
+    for _, row in ipairs(f.rows) do
+      if row.name then byName[row.name] = row end
+    end
+    assert(f.rows[1].name == "Boulderfist Enforcer", "nearest first: " .. tostring(f.rows[1].name))
+    assert(byName["Highland Strider"] and byName["Fragmented Sentry"], "a quest mob is missing from the window")
+    assert(not byName["Daggerspine Siren"], "a mob 9000 yards away is not near")
+    assert(f.rows[1].checked and f.rows[1].shown and f.rows[1].label.text == "Boulderfist Enforcer")
+    assert(not f.none.shown, "the 'none near you' line must be hidden")
+    assert(not f.rows[8].shown, "unused rows are hidden")
+
+    -- Untick one and add a target of your own: Save writes both.
+    STUB.click(byName["Highland Strider"])
+    f.box.text = "Khan Hratha"
+    STUB.click(f.save)
+    assert(not has("Highland Strider") and has("Khan Hratha") and has("Boulderfist Ogre"), STUB.macros[1].body)
+    assert(TrailScoutHistory.macroSkip[1] == "Highland Strider", "the skip list is saved")
+
+    -- Reopened, the tick is still off; a mob left out that is no longer near stays left out.
+    TrailScoutHistory.macroSkip[2] = "Far Away Mob"
+    slash("macro targets")
+    for _, row in ipairs(f.rows) do
+      if row.name == "Highland Strider" then assert(not row.checked, "the tick came back") end
+    end
+    STUB.click(f.save)
+    local kept = table.concat(TrailScoutHistory.macroSkip, ",")
+    assert(kept:find("Far Away Mob", 1, true) and kept:find("Highland Strider", 1, true), "skips lost: " .. kept)
+
+    -- "Only my own targets": no quest mob at all, and it survives a save; off brings them back.
+    slash("macro targets")
+    STUB.click(f.onlyMine)
+    STUB.click(f.save)
+    assert(TrailScoutHistory.macroOnly == true, "only-mine not saved")
+    assert(has("Khan Hratha") and not has("Boulderfist Ogre") and not has("Boulderfist Enforcer"), STUB.macros[1].body)
+    slash("macro targets")
+    assert(f.onlyMine.checked, "the window forgot only-mine")
+    STUB.click(f.cancel)
+    slash("macro only off")
+    assert(STUB.said("Scout macro: your own targets and your quest mobs."))
+    assert(has("Boulderfist Ogre") and TrailScoutHistory.macroOnly == nil, "quest mobs did not come back")
+    slash("macro only")
+    assert(not has("Boulderfist Ogre"), "only: " .. STUB.macros[1].body)
+  `);
+  withAddon(ONE_ITEM, LOGIN + `
+    login()
+    slash("macro targets")
+    local f = TrailScoutMacroFrame
+    assert(f.none.shown and not f.rows[1].shown, "with no quest mobs the window says so")
+  `);
+  // Opened from the Tools page, the main window steps aside and comes back when it closes:
+  // the two used to sit on top of each other, with the buttons of one showing through.
+  withAddon(ONE_ITEM + MACRO_QUESTS, LOGIN + `
+    login()
+    slash("config")
+    local main = TrailScoutOptionsFrame
+    STUB.click(main.tabs.tools)
+    local open
+    for _, b in ipairs(main.toolButtons) do if b.text == "Macro targets" then open = b end end
+    STUB.click(open)
+    local f = TrailScoutMacroFrame
+    assert(f.shown and not main.shown, "the main window must step aside")
+    STUB.click(f.cancel)
+    assert(not f.shown and main.shown and main.page == "tools", "it must come back on its Tools page")
+    STUB.click(open)
+    f.box.text = "Lord Kragaru"
+    STUB.click(f.save)
+    assert(not f.shown and main.shown, "it comes back after Save too")
+    assert(main.toolsBox.text:find("Lord Kragaru", 1, true), "what Save answered is in the Tools box: " .. tostring(main.toolsBox.text))
+    -- Opened by command, there is nothing to bring back.
+    main.shown = false
+    slash("macro targets")
+    STUB.click(f.cancel)
+    assert(not main.shown, "a window that was closed must stay closed")
+  `);
+  withAddon(ONE_ITEM + MACRO_QUESTS + `STUB.locale = "esMX"`, LOGIN + `
+    login()
+    slash("macro saltar Boulderfist Ogre")
+    assert(STUB.said("Macro Scout, enemigos de misión que quedan fuera: Boulderfist Ogre."), table.concat(STUB.chat, " / "))
+    slash("macro solo")
+    assert(STUB.said("Macro Scout: solo tus objetivos, sin enemigos de misión."), "Spanish only-mine")
+    slash("macro objetivos")
+    assert(TrailScoutMacroFrame.onlyMine.label.text == "Solo mis objetivos: dejar fuera a todos los enemigos de misión")
+  `);
+});
+
 test("/scout macro: it is only worked out again when the quest log changed or the player moved", () => {
   withAddon(ONE_ITEM + MACRO_QUESTS, LOGIN + `
     login()
@@ -1996,10 +2172,10 @@ test("Tools page: every button answers in a box that can be selected and copied"
       byText[b.text] = b
       assert(type(b.tip) == "string" and #b.tip > 20, "every button says what it does: " .. tostring(b.text))
     end
-    assert(#frame.toolButtons == 8, "buttons: " .. #frame.toolButtons)
+    assert(#frame.toolButtons == 9, "buttons: " .. #frame.toolButtons)
     -- Laid out from the list: the four addon tools wrap onto a second row, the result box
     -- starts under the last row, and no two buttons share a place.
-    assert(frame.toolRows == 4, "rows: " .. tostring(frame.toolRows))
+    assert(frame.toolRows == 5, "rows: " .. tostring(frame.toolRows))
     local places = {}
     for _, b in ipairs(frame.toolButtons) do
       local _, bx, by = b:GetPoint()  -- SetPoint(point, x, y): the stub keeps x and y next
@@ -2011,7 +2187,7 @@ test("Tools page: every button answers in a box that can be selected and copied"
     local _, ex, ey = byText["Addon errors"]:GetPoint()
     assert(ex == 118 and ey == -60, "the fourth addon tool starts the next row: " .. ex .. "," .. ey)
     local _, _, selectY = frame.toolsSelect:GetPoint()
-    assert(selectY == -128, "the result controls sit under the last row: " .. selectY)
+    assert(selectY == -158, "the result controls sit under the last row: " .. selectY)
     STUB.click(byText["Addon errors"])
     assert(box.text == "no addon errors this session.", box.text)
     STUB.click(byText["Last addon report"])
