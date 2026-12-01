@@ -353,9 +353,19 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "/scout weights: muestra o cambia los pesos de estadísticas del consejo de botín y los tooltips."
   L["/scout alerts [on|off]: warnings for bags, durability, talent points, and ammo and pet for hunters."] =
     "/scout alerts [on|off]: avisos de bolsas, durabilidad, puntos de talento, y munición y mascota para cazadores."
-  L["/scout route [next|<n>|list|map <n>|clear]: walk the loaded route, one TomTom waypoint per stop; list prints every stop and map <n> opens the world map on one. /scout import <TSR1 line>: load the route an AI chat gave you."] =
-    "/scout route [next|<n>|list|map <n>|clear]: recorre la ruta cargada, un punto de TomTom por parada; list muestra todas las paradas y map <n> abre el mapa grande en una. /scout import <línea TSR1>: carga la ruta que te dio un chat de IA."
+  L["/scout route [next|<n>|list|map <n>|path on/off|clear]: walk the loaded route, one TomTom waypoint per stop; list prints every stop, map <n> opens the world map on one and path chooses whether Shortest Path Forever shows the way. /scout import <TSR1 line>: load the route an AI chat gave you."] =
+    "/scout route [next|<n>|list|map <n>|path on/off|clear]: recorre la ruta cargada, un punto de TomTom por parada; list muestra todas las paradas, map <n> abre el mapa grande en una y path elige si Shortest Path Forever muestra el camino. /scout import <línea TSR1>: carga la ruta que te dio un chat de IA."
   L["route finished."] = "ruta terminada."
+  L["Shortest Path Forever shows the way to each stop. /scout route path off goes back to TomTom's straight arrow."] =
+    "Shortest Path Forever muestra el camino a cada parada. /scout route path off vuelve a la flecha recta de TomTom."
+  L["Follow the real path (Shortest Path Forever)"] = "Seguir el camino real (Shortest Path Forever)"
+  L["Follow the real path: needs the addon Shortest Path Forever"] = "Seguir el camino real: necesita el addon Shortest Path Forever"
+  L["On: Shortest Path Forever draws the way to each stop along roads, flights and zeppelins. Off: TomTom's arrow points straight at the stop. Same as /scout route path on/off."] =
+    "Activado: Shortest Path Forever dibuja el camino a cada parada por calles, vuelos y zepelines. Desactivado: la flecha de TomTom apunta derecho a la parada. Igual que /scout route path on/off."
+  L["route: TomTom's arrow shows the way again."] = "ruta: la flecha de TomTom vuelve a mostrar el camino."
+  L["route: Shortest Path Forever shows the way to each stop."] = "ruta: Shortest Path Forever muestra el camino a cada parada."
+  L["route: Shortest Path Forever is not installed; TomTom's arrow shows the way."] =
+    "ruta: Shortest Path Forever no está instalado; la flecha de TomTom muestra el camino."
   L["already done, skipped: %s"] = "ya está hecho, se salta: %s"
   L["route cleared."] = "ruta borrada."
   L["next stop: %s (%d of %d)"] = "próxima parada: %s (%d de %d)"
@@ -3235,8 +3245,45 @@ local function routeRemoveWaypoint(index)
   routeUids[index] = nil
 end
 
+-- Shortest Path Forever plans the real way to a place (roads, flights, zeppelins) and draws
+-- it on both maps, where TomTom's arrow points straight at the stop, through walls. When it
+-- is installed the current stop is handed to it through its public API and TomTom keeps
+-- only the pins. "/scout route path off" goes back to TomTom's arrow.
+remind.PATH_OWNER = "TrailScout"
+remind.PATH_TRIES = 30  -- seconds a refused stop is offered again (combat, addon still loading)
+
+-- `always`: even when the player switched the hand-over off (to cancel a journey started before).
+function remind.pathApi(always)
+  if not always and history().routePath == false then return nil end
+  local api = type(ShortestPathForever) == "table" and ShortestPathForever.API
+  return type(api) == "table" and type(api.Navigate) == "function" and api or nil
+end
+
+-- True when Shortest Path took the stop. It wants map fractions, the route holds percents.
+function remind.pathGuide(point)
+  local api = remind.pathApi()
+  if not api then return false end
+  if try(api.Navigate, remind.PATH_OWNER, point.m, point.x / 100, point.y / 100, point.label) ~= true then
+    return false
+  end
+  remind.pathGuided = true
+  return true
+end
+
+function remind.pathCancel()
+  local api = remind.pathGuided and remind.pathApi(true)
+  if api and type(api.Cancel) == "function" then try(api.Cancel, remind.PATH_OWNER) end
+  remind.pathGuided, remind.pathOwed = nil, nil
+end
+
+-- Something can show the way: TomTom's arrow or Shortest Path's journey.
+function remind.canGuide()
+  return (TomTom and TomTom.AddWaypoint or remind.pathApi()) and true or false
+end
+
 local function routeStop()
   if routeTicker then routeTicker:Cancel(); routeTicker = nil end
+  remind.pathCancel()
   local indexes = {}
   for index in pairs(routeUids) do indexes[#indexes + 1] = index end
   for _, index in ipairs(indexes) do routeRemoveWaypoint(index) end
@@ -3246,6 +3293,7 @@ end
 local function routeAddWaypoint(index, arrow)
   local point = routeData().points[index]
   routeRemoveWaypoint(index)
+  if not (TomTom and TomTom.AddWaypoint) then return end
   routeUids[index] = try(TomTom.AddWaypoint, TomTom, point.m, point.x / 100, point.y / 100,
     -- cleardistance 0: TomTom must not drop a stop on arrival and send its arrow to the
     -- nearest other one; the route decides when a stop is done.
@@ -3272,7 +3320,10 @@ local function routeGoTo(index)
   end
   routeIndex, routeArrived = index, nil
   history().routeState = { id = route.createdAt, index = index }
-  routeAddWaypoint(index, true)
+  -- With Shortest Path leading, TomTom only keeps the pin: two arrows would disagree.
+  local guided = remind.pathGuide(route.points[index])
+  remind.pathOwed = not guided and remind.pathApi() and remind.PATH_TRIES or nil
+  routeAddWaypoint(index, not guided)
   say(string.format(T("next stop: %s (%d of %d)"), route.points[index].label, index, #route.points))
   if remind.onRoute then pcall(remind.onRoute) end
 end
@@ -3281,6 +3332,15 @@ local function routeTick()
   local route = routeData()
   if not (route and routeIndex) then return end
   local point, pos = route.points[routeIndex], unitMapPos("player")
+  -- Shortest Path refused the stop (in combat, or not loaded yet): offer it again.
+  if remind.pathOwed then
+    if remind.pathGuide(point) then
+      remind.pathOwed = nil
+      routeAddWaypoint(routeIndex, false)
+    else
+      remind.pathOwed = remind.pathOwed > 1 and remind.pathOwed - 1 or nil
+    end
+  end
   -- Every few seconds: has the quest of this stop been finished, wherever the player is?
   remind.routeChecks = (remind.routeChecks or 0) + 1
   -- Reading the whole quest log is the costly part, so only after it changed (and once for
@@ -3315,7 +3375,7 @@ local function routeStart(index, quiet)
     say(T(NO_ROUTE_HELP))
     return
   end
-  if not (TomTom and TomTom.AddWaypoint) then
+  if not remind.canGuide() then
     say(T("TomTom is not enabled; enable it to get the arrow."))
     return
   end
@@ -3325,6 +3385,9 @@ local function routeStart(index, quiet)
   if C_Timer and C_Timer.NewTicker then routeTicker = C_Timer.NewTicker(1, session.costed("timer: route", routeTick)) end
   if not quiet then say(string.format(T("route \"%s\": %d stops."), tostring(route.title), #route.points)) end
   if not quiet then pcall(remind.planNotes, route) end
+  if not quiet and remind.pathApi() then
+    say(T("Shortest Path Forever shows the way to each stop. /scout route path off goes back to TomTom's straight arrow."))
+  end
   routeGoTo(index)
 end
 
@@ -3334,12 +3397,12 @@ routeResume = function()
   if not route then return end
   local h = history()
   local state = h.routeState
-  if state and state.id == route.createdAt and TomTom and TomTom.AddWaypoint then
+  if state and state.id == route.createdAt and remind.canGuide() then
     routeStart(state.index, true)
   elseif h.routeSeen ~= route.createdAt then
     h.routeSeen = route.createdAt
     -- A route just written for this player: start it, so a /reload is all it takes.
-    if TomTom and TomTom.AddWaypoint then
+    if remind.canGuide() then
       routeStart(1)
       return
     end
@@ -4140,6 +4203,19 @@ local function routeCommand(arg)
     routeStop()
     history().routeState = nil
     say(T("route cleared."))
+  elseif arg:find("^path") or arg:find("^camino") then
+    -- "/scout route path [on|off]": who shows the way, Shortest Path or TomTom's arrow.
+    local off = arg:find("off") ~= nil
+    if off then remind.pathCancel() end
+    history().routePath = not off
+    if off then
+      say(T("route: TomTom's arrow shows the way again."))
+    elseif remind.pathApi() then
+      say(T("route: Shortest Path Forever shows the way to each stop."))
+    else
+      say(T("route: Shortest Path Forever is not installed; TomTom's arrow shows the way."))
+    end
+    if routeIndex then routeGoTo(routeIndex) end
   elseif arg == "list" or arg == "lista" or arg:find("^map") or arg:find("^mapa") then
     local route = routeData()
     if not route then
@@ -5367,7 +5443,7 @@ local HELP_LINES = {
   "/scout weights: show or set the stat weights used for loot advice and tooltips.",
   "/scout abilities: lists what you have learned, each ability with its highest rank, and your skills with their level.",
   "/scout alerts [on|off]: warnings for bags, durability, talent points, and ammo and pet for hunters.",
-  "/scout route [next|<n>|list|map <n>|clear]: walk the loaded route, one TomTom waypoint per stop; list prints every stop and map <n> opens the world map on one. /scout import <TSR1 line>: load the route an AI chat gave you.",
+  "/scout route [next|<n>|list|map <n>|path on/off|clear]: walk the loaded route, one TomTom waypoint per stop; list prints every stop, map <n> opens the world map on one and path chooses whether Shortest Path Forever shows the way. /scout import <TSR1 line>: load the route an AI chat gave you.",
   "/scout share: sends the loaded route to your group; members with TrailScout take it with /scout share accept, everyone else sees the current stop in party chat.",
   "/scout ready: says in party chat what you are short of before a dungeon (gear, bags, supplies, drinks); members with TrailScout answer with theirs.",
   "/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it. /scout macro add <name> puts a mob of your choice in it (your target when no name is given); /scout macro targets opens a window for the list.",
@@ -5952,7 +6028,7 @@ local function buildOptions()
   frame.routeTitle:SetJustifyH("LEFT")
   local routeScroll = make("ScrollFrame", "TrailScoutRouteScroll", routePage, "UIPanelScrollFrameTemplate")
   routeScroll:SetPoint("TOPLEFT", 0, -38)
-  routeScroll:SetPoint("BOTTOMRIGHT", -26, 34)
+  routeScroll:SetPoint("BOTTOMRIGHT", -26, 62)
   local routeContent = CreateFrame("Frame", nil, routeScroll)
   routeContent:SetSize(530, 10)
   if routeScroll.SetScrollChild then routeScroll:SetScrollChild(routeContent) end
@@ -5969,6 +6045,18 @@ local function buildOptions()
     if previousAction then b:SetPoint("LEFT", previousAction, "RIGHT", 6, 0) else b:SetPoint("BOTTOMLEFT", 0, 4) end
     previousAction = b
   end
+
+  -- Who shows the way: Shortest Path Forever's real path, or TomTom's straight arrow.
+  frame.routePath = tip(make("CheckButton", nil, routePage, "UICheckButtonTemplate"),
+    T("On: Shortest Path Forever draws the way to each stop along roads, flights and zeppelins. Off: TomTom's arrow points straight at the stop. Same as /scout route path on/off."))
+  frame.routePath:SetSize(24, 24)
+  frame.routePath:SetPoint("BOTTOMLEFT", 0, 32)
+  frame.routePath.label = routePage:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  frame.routePath.label:SetPoint("LEFT", frame.routePath, "RIGHT", 4, 0)
+  frame.routePath:SetScript("OnClick", function(self)
+    routeCommand(self:GetChecked() and "path on" or "path off")
+    frame.refreshRoute()
+  end)
 
   local function routeRow(i)
     local row = frame.routeRows[i]
@@ -6016,6 +6104,12 @@ local function buildOptions()
     end
     local planned = route and remind.planTalent()
     if planned then notes[#notes + 1] = "- " .. string.format(T("talent point goes into %s"), planned) end
+    -- The switch only does something with Shortest Path Forever installed: say so when it is not.
+    local installed = remind.pathApi(true) ~= nil
+    frame.routePath:SetChecked(installed and history().routePath ~= false)
+    if frame.routePath.SetEnabled then frame.routePath:SetEnabled(installed) end
+    frame.routePath.label:SetText(installed and T("Follow the real path (Shortest Path Forever)")
+      or "|cff808080" .. T("Follow the real path: needs the addon Shortest Path Forever") .. "|r")
     frame.routeNotes:ClearAllPoints()
     frame.routeNotes:SetPoint("TOPLEFT", 0, -#points * 22 - 10)
     frame.routeNotes:SetText(table.concat(notes, "\n"))

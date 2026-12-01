@@ -3,6 +3,16 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## Unreleased
+
+- `/scout route` follows the real way to each stop when Shortest Path Forever is installed.
+  The current stop is handed to it, so the road, the flights and the zeppelins show on both
+  maps and in its journey tracker, and its arrow leads round the walls. TomTom keeps the pins
+  of the route but its straight arrow stays off, so two arrows never disagree. With Shortest
+  Path Forever the route no longer needs TomTom. `/scout route path off` goes back to
+  TomTom's arrow, `/scout route path on` hands the stops over again; the Route page has the
+  same switch, on by default. Without Shortest Path Forever nothing changes.
+
 ## TrailScout 1.14.1
 
 - Loot advice, the tooltip score and the quest reward tip no longer recommend gear you cannot

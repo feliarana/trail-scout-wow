@@ -602,6 +602,111 @@ test("/scout route: one waypoint per stop, arrow on the current one, advancing b
   `);
 });
 
+// Shortest Path Forever's public API as TrailScout uses it: Navigate records the stop and
+// answers STUB.pathAccepts, Cancel records the owner.
+const SHORTEST_PATH = `
+  STUB.pathCalls, STUB.pathCancelled, STUB.pathAccepts = {}, 0, true
+  ShortestPathForever = { API = {
+    Navigate = function(owner, map, x, y, title)
+      STUB.pathCalls[#STUB.pathCalls + 1] = { owner = owner, map = map, x = x, y = y, title = title }
+      return STUB.pathAccepts
+    end,
+    Cancel = function(owner) STUB.pathCancelled = STUB.pathCancelled + 1; return true end,
+  } }
+`;
+
+test("/scout route: Shortest Path Forever leads when installed, TomTom keeps the pins", () => {
+  withAddon(ONE_ITEM + ROUTE + SHORTEST_PATH + `
+    STUB.installTomTom()
+    STUB.x, STUB.y = 0.30, 0.30
+  `, LOGIN + `
+    slash("route")
+    local call = STUB.pathCalls[#STUB.pathCalls]
+    assert(call and call.owner == "TrailScout" and call.title == "1. Tarren Mill", "stop not handed to Shortest Path")
+    assert(call.map == 1424 and math.abs(call.x - 0.61) < 1e-9 and math.abs(call.y - 0.20) < 1e-9, "the API takes map fractions")
+    assert(STUB.arrow == nil, "TomTom's arrow must stay off while Shortest Path leads")
+    assert(STUB.waypointCount() == 3, "the pins stay on the map")
+    assert(STUB.said("Shortest Path Forever shows the way"))
+
+    slash("route next")
+    assert(STUB.pathCalls[#STUB.pathCalls].title == "2. Mudsnout Blossoms" and STUB.arrow == nil)
+
+    -- The player prefers the straight arrow: the journey is cancelled and TomTom points again.
+    slash("route path off")
+    assert(STUB.pathCancelled == 1 and TrailScoutHistory.routePath == false)
+    assert(STUB.arrow == "2. Mudsnout Blossoms", "TomTom's arrow did not come back")
+    local calls = #STUB.pathCalls
+    slash("route next")
+    assert(#STUB.pathCalls == calls and STUB.arrow == "3. Lydon: Elixir of Agony")
+
+    slash("route path on")
+    assert(STUB.pathCalls[#STUB.pathCalls].title == "3. Lydon: Elixir of Agony" and STUB.arrow == nil)
+    slash("route clear")
+    assert(STUB.pathCancelled == 2, "clearing the route must end the journey")
+  `);
+});
+
+test("Route page: a switch chooses between Shortest Path's way and TomTom's arrow", () => {
+  withAddon(ONE_ITEM + ROUTE + SHORTEST_PATH + `
+    STUB.installTomTom()
+    STUB.x, STUB.y = 0.30, 0.30
+  `, LOGIN + `
+    slash("route")
+    slash("options")
+    local frame = TrailScoutOptionsFrame
+    STUB.click(frame.tabs.route)
+    assert(frame.routePath.checked == true, "the real path must be on by default")
+    STUB.click(frame.routePath)
+    assert(TrailScoutHistory.routePath == false and STUB.arrow == "1. Tarren Mill", "switching off must bring TomTom's arrow back")
+    STUB.click(frame.routePath)
+    assert(TrailScoutHistory.routePath == true and STUB.arrow == nil, "switching on must hand the stop over again")
+  `);
+  // Without Shortest Path the switch is unticked and says what it needs.
+  withAddon(ONE_ITEM + ROUTE + `
+    STUB.installTomTom()
+  `, LOGIN + `
+    slash("options")
+    local frame = TrailScoutOptionsFrame
+    STUB.click(frame.tabs.route)
+    assert(frame.routePath.checked ~= true, "nothing to switch on without Shortest Path")
+    assert(frame.routePath.label.text:find("needs the addon", 1, true), "the label must say what is missing")
+  `);
+});
+
+test("/scout route: a stop Shortest Path refuses keeps TomTom's arrow and is offered again", () => {
+  withAddon(ONE_ITEM + ROUTE + SHORTEST_PATH + `
+    STUB.installTomTom()
+    STUB.x, STUB.y = 0.30, 0.30
+    STUB.pathAccepts = false  -- in combat
+  `, LOGIN + `
+    slash("route")
+    assert(STUB.arrow == "1. Tarren Mill", "a refused stop must fall back to TomTom's arrow")
+    STUB.pathAccepts = true
+    STUB.advance(2)
+    assert(STUB.arrow == nil and STUB.waypointCount() == 3, "the stop was not handed over after the refusal")
+    -- Refused for good: it stops asking.
+    STUB.pathAccepts = false
+    slash("route 2")
+    STUB.advance(40)
+    local calls = #STUB.pathCalls
+    STUB.advance(5)
+    assert(#STUB.pathCalls == calls and STUB.arrow == "2. Mudsnout Blossoms", "it must give up after a while")
+  `);
+});
+
+test("/scout route: works with Shortest Path Forever alone, without TomTom", () => {
+  withAddon(ONE_ITEM + ROUTE + SHORTEST_PATH + `
+    STUB.x, STUB.y = 0.30, 0.30
+  `, LOGIN + `
+    slash("route")
+    assert(not STUB.said("TomTom is not enabled"), "TomTom is not needed when Shortest Path leads")
+    assert(STUB.pathCalls[#STUB.pathCalls].title == "1. Tarren Mill")
+    STUB.x, STUB.y = 0.61, 0.20
+    STUB.advance(2)
+    assert(STUB.pathCalls[#STUB.pathCalls].title == "2. Mudsnout Blossoms", "arrival did not move the journey on")
+  `);
+});
+
 test("/scout route: a new route starts by itself, a reload resumes at the saved stop", () => {
   withAddon(ONE_ITEM + ROUTE + `
     STUB.installTomTom()
