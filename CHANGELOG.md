@@ -3,6 +3,13 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## Unreleased
+
+- The Help page's topic on a slow game mentions `/scout addons errors`.
+- The Tools page lays its buttons out from the list of tools (three to a row, wrapping by
+  group) and places the result box under the last row, so adding a tool no longer means
+  moving the rest by hand. It looks the same.
+
 ## TrailScout 1.13.0
 
 - Addon errors are counted. Every Lua error of every addon this session goes under the addon

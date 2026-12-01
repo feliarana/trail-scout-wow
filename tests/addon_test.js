@@ -1997,6 +1997,21 @@ test("Tools page: every button answers in a box that can be selected and copied"
       assert(type(b.tip) == "string" and #b.tip > 20, "every button says what it does: " .. tostring(b.text))
     end
     assert(#frame.toolButtons == 8, "buttons: " .. #frame.toolButtons)
+    -- Laid out from the list: the four addon tools wrap onto a second row, the result box
+    -- starts under the last row, and no two buttons share a place.
+    assert(frame.toolRows == 4, "rows: " .. tostring(frame.toolRows))
+    local places = {}
+    for _, b in ipairs(frame.toolButtons) do
+      local _, bx, by = b:GetPoint()  -- SetPoint(point, x, y): the stub keeps x and y next
+      local key = bx .. "," .. by
+      assert(not places[key], "two buttons at " .. key)
+      assert(bx + 144 <= 568, b.text .. " runs past the page: " .. bx)
+      places[key] = true
+    end
+    local _, ex, ey = byText["Addon errors"]:GetPoint()
+    assert(ex == 118 and ey == -60, "the fourth addon tool starts the next row: " .. ex .. "," .. ey)
+    local _, _, selectY = frame.toolsSelect:GetPoint()
+    assert(selectY == -128, "the result controls sit under the last row: " .. selectY)
     STUB.click(byText["Addon errors"])
     assert(box.text == "no addon errors this session.", box.text)
     STUB.click(byText["Last addon report"])
