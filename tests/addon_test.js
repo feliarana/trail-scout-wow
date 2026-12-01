@@ -684,6 +684,20 @@ test("/scout route: a stop Shortest Path refuses keeps TomTom's arrow and is off
     STUB.pathAccepts = true
     STUB.advance(2)
     assert(STUB.arrow == nil and STUB.waypointCount() == 3, "the stop was not handed over after the refusal")
+    -- Moving on in a fight: the old journey ends at once, and the stop is handed over when the
+    -- fight is over, however long it took.
+    local cancelled = STUB.pathCancelled
+    STUB.pathAccepts = false
+    STUB.inCombat = true
+    slash("route next")
+    assert(STUB.pathCancelled == cancelled + 1, "the journey to the stop before must end")
+    assert(STUB.arrow == "2. Mudsnout Blossoms", "TomTom's arrow must fill in during the fight")
+    STUB.advance(60)
+    STUB.inCombat = false
+    STUB.pathAccepts = true
+    STUB.advance(2)
+    assert(STUB.pathCalls[#STUB.pathCalls].title == "2. Mudsnout Blossoms" and STUB.arrow == nil, "not handed over after a long fight")
+    slash("route 1")
     -- Refused for good: it stops asking.
     STUB.pathAccepts = false
     slash("route 2")
