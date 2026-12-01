@@ -3,7 +3,7 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
-## Unreleased
+## TrailScout 1.14.1
 
 - Loot advice, the tooltip score and the quest reward tip no longer recommend gear you cannot
   use. They ask the game: whatever its tooltip prints in red (an armor type you have not
