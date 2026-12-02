@@ -2811,6 +2811,13 @@ test("quest reward: says which choice is the upgrade, or which sells best when n
     assert(STUB.said("none is an upgrade") and STUB.said("Solid Gold Ring") and STUB.said("(1g 0s 0c)"),
       "no sell advice: " .. table.concat(STUB.chat, " | "))
 
+    -- A choice of things no vendor buys (three mount whistles): nothing to advise.
+    STUB.clearChat()
+    STUB.questChoices = { STUB.item({ id = 8588, name = "Whistle of the Emerald Raptor", classID = 15, subClassID = 5, sell = 0 }),
+                          STUB.item({ id = 8591, name = "Whistle of the Turquoise Raptor", classID = 15, subClassID = 5, sell = 0 }) }
+    STUB.fire("QUEST_COMPLETE")
+    assert(#STUB.chat == 0, "advice on rewards that do not sell: " .. table.concat(STUB.chat, " | "))
+
     -- One reward, or advice switched off: silent.
     STUB.clearChat()
     STUB.questChoices = { STUB.belt }
