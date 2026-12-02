@@ -341,6 +341,39 @@ class InventoryRuleTest(unittest.TestCase):
         self.assertEqual(self.rule(2, "Planos: hacha de hierro"), (None, None))           # nobody is a blacksmith
         self.assertEqual(self.rule(3, "Carta: sin relación"), (None, None))
 
+    def test_what_a_character_still_uses_is_kept(self):
+        cook = ("Caza", {"skills": [{"name": "Cocina", "rank": 78, "max": 150}],
+                         "pet": {"name": "Copito", "foodTypes": ["Carne", "Pescado"]}},
+                {"recipes": {"Cocina": {"list": [
+                    {"name": "Rebanada de raptor", "color": 0, "reagents": [{"id": 12184, "n": 1}, {"id": 2678, "n": 2}]},
+                    {"name": "Bocados de raptor", "color": 3, "reagents": [{"id": 3685, "n": 1}]}]}}})
+        ctx = advice.inventory_context([cook])
+
+        def rule(iid, name, **extra):
+            return advice.inventory_rule(dict({"id": iid, "name": name}, **extra), ctx)
+
+        # The reagents of a recipe that still gives skill-ups, not those of a gray one.
+        self.assertEqual(rule(12184, "Carne de raptor"),
+                         ("KEEP", "Caza needs it for Rebanada de raptor (orange: it gives skill-ups)"))
+        self.assertEqual(rule(3685, "Huevo de raptor"), (None, None))
+        # The book that lifts a profession's cap, until the cap is lifted.
+        self.assertIn("raises Caza's cooking cap to 225", rule(16072, "Libro de cocina para expertos")[1])
+        self.assertIn("Classic rule", rule(16072, "Libro de cocina para expertos")[1])
+        self.assertEqual(rule(16084, "Primeros auxilios para expertos"), (None, None))  # nobody has First Aid
+        done = advice.inventory_context([("Chef", {"skills": [{"name": "Cooking", "rank": 180, "max": 225}]}, {})])
+        self.assertEqual(advice.inventory_rule({"id": 16072, "name": "Expert Cookbook"}, done), (None, None))
+        # A bound key looks like junk to every price rule.
+        self.assertEqual(rule(7146, "La llave Escarlata", bound=True), ("KEEP", "key: it opens a door or a chest"))
+        self.assertEqual(rule(5, "Llavero de hojalata"), (None, None))
+        self.assertEqual(rule(6, "Monkey Wrench", bound=True), (None, None))
+        # A bandage is kept unless the game says this character cannot use it.
+        self.assertEqual(rule(6450, "Venda de seda", subType="Vendas"), ("KEEP", "bandage you can use"))
+        self.assertEqual(rule(14529, "Venda de paño rúnico", subType="Vendas", unusable="Requiere Primeros auxilios (200)"),
+                         (None, "you cannot use it yet: Requiere Primeros auxilios (200)"))
+        # Vendor food of a kind the pet eats.
+        self.assertEqual(rule(3771, "Pata de marrano salvaje"), ("KEEP", "food Copito eats"))
+        self.assertEqual(rule(1707, "Brie de Ventormenta"), (None, None))  # a cat does not eat cheese
+
 
 if __name__ == "__main__":
     unittest.main()
