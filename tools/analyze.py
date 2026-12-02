@@ -363,6 +363,14 @@ def build(snap, Q=None):
         print("\n".join(lines))
 
 
+def reputations(snap):
+    """Standing with every faction the Reputation pane lists."""
+    lines = advice.reputation_lines(snap)
+    if lines:
+        section("Reputation")
+        print("\n".join(lines))
+
+
 def value(Q, snap):
     """Quests of the current zone ranked by estimated XP per minute."""
     rows = quest_value.rank(Q, snap, quest_value.ui_map_lookup(Q))
@@ -503,6 +511,7 @@ def main():
     character(Q, snap, hist)
     gear(snap)
     build(snap, Q)
+    reputations(snap)
     abilities(snap)
     ability_use(snap)
     addon_load(snap)

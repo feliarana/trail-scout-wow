@@ -185,6 +185,18 @@ class AddonLoadTest(unittest.TestCase):
             "TrailScout itself: 31.5 KB/s allocated over 100 s, by event and timer:",
             "  QUEST_LOG_UPDATE: 30.0 KB/s (3000 KB in 40 calls)"])
 
+    def test_reputations_are_grouped_by_standing(self):
+        snap = {"reputations": [
+            {"name": "Orgrimmar", "standing": 5, "value": 1200, "max": 6000},
+            {"name": "Darkspear Trolls", "standing": 6, "value": 3500, "max": 12000},
+            {"name": "Undercity", "standing": 6, "value": 9000, "max": 12000},
+            {"name": "Steamwheedle Cartel", "collapsed": True}]}
+        self.assertEqual(advice.reputation_lines(snap), [
+            "  Honored: Undercity 9000/12000, Darkspear Trolls 3500/12000",
+            "  Friendly: Orgrimmar 1200/6000",
+            "  not read, collapsed in the Reputation pane: Steamwheedle Cartel (expand them in game, then /reload)"])
+        self.assertEqual(advice.reputation_lines({}), [])
+
     def test_addon_errors_are_listed_most_first(self):
         snap = {"luaErrors": {"since": "2026-12-01 12:00", "total": 342, "addons": {
             "TomTom": {"n": 1, "kinds": 1, "first": "TomTom.lua:55: nil"},

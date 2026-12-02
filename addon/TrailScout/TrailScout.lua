@@ -2372,6 +2372,28 @@ local function invalidateHeavy()
   for key in pairs(heavyFresh) do heavyFresh[key] = nil end
 end
 
+-- The four sections that made most of the periodic snapshot's garbage (quest log, bags,
+-- online friends, communities) are cached the same way, with two differences: several events
+-- can make one stale, and each also expires after SOFT_SECONDS, because part of what it holds
+-- changes with no event at all (a friend's zone, a party member taking a quest, an item
+-- name that arrives late from the server).
+session.SOFT_SECONDS = { quests = 120, bags = 120, onlineFriends = 60, communities = 120 }
+session.SOFT_EVENTS = {
+  QUEST_LOG_UPDATE = { "quests" }, QUEST_ACCEPTED = { "quests" }, QUEST_REMOVED = { "quests" },
+  QUEST_TURNED_IN = { "quests" }, GROUP_ROSTER_UPDATE = { "quests" },
+  BAG_UPDATE = { "bags" }, BAG_UPDATE_DELAYED = { "bags" },
+  -- A level changes what each quest pays; a level or a trained skill, what can be worn.
+  PLAYER_LEVEL_UP = { "quests", "bags" }, SPELLS_CHANGED = { "bags" }, LEARNED_SPELL_IN_TAB = { "bags" },
+  FRIENDLIST_UPDATE = { "onlineFriends" }, BN_FRIEND_INFO_CHANGED = { "onlineFriends" },
+  BN_FRIEND_ACCOUNT_ONLINE = { "onlineFriends" }, BN_FRIEND_ACCOUNT_OFFLINE = { "onlineFriends" },
+  CLUB_MEMBER_PRESENCE_UPDATED = { "communities" }, CLUB_MEMBER_UPDATED = { "communities" },
+}
+
+-- Makes every soft section stale: before a snapshot the player asked for, and at logout.
+function session.staleSoft()
+  for key in pairs(session.SOFT_SECONDS) do heavyFresh[key] = nil end
+end
+
 -- Size of every zone map in yards, so the offline tools can turn map percent into walking
 -- time. The client converts map positions to world positions for any map, so all zones are
 -- measured once per session without visiting them. Map IDs are probed in a range because
@@ -2400,6 +2422,35 @@ local function getMapSizes()
   return sizes
 end
 
+-- Reputations as the Reputation pane lists them: `standing` 1 (Hated) to 8 (Exalted) and the
+-- points earned inside it. The client does not list the factions under a collapsed header,
+-- so such a header is kept with `collapsed` for the tools to say what is missing.
+function session.reputations()
+  local list = {}
+  local modern = C_Reputation and C_Reputation.GetNumFactions and C_Reputation.GetFactionDataByIndex
+  local num = try(modern and C_Reputation.GetNumFactions or GetNumFactions) or 0
+  for i = 1, num do
+    local name, standing, low, high, value, header, collapsed, hasRep, id, _
+    if modern then
+      local data = try(C_Reputation.GetFactionDataByIndex, i)
+      if type(data) == "table" then
+        name, standing, id = data.name, data.reaction, data.factionID
+        low, high, value = data.currentReactionThreshold, data.nextReactionThreshold, data.currentStanding
+        header, collapsed, hasRep = data.isHeader, data.isCollapsed, data.isHeaderWithRep
+      end
+    else
+      name, _, standing, low, high, value, _, _, header, collapsed, hasRep, _, _, id = try(GetFactionInfo, i)
+    end
+    if name and header and collapsed then
+      list[#list + 1] = { name = name, collapsed = true }
+    elseif name and (not header or hasRep) then
+      list[#list + 1] = { name = name, id = id, standing = standing,
+        value = (value or 0) - (low or 0), max = (high or 0) - (low or 0) }
+    end
+  end
+  return #list > 0 and list or nil
+end
+
 -- Build each section independently so one failing API cannot wipe the whole snapshot.
 -- Any error message is stored under `errors` to help debugging.
 local function buildSnapshot()
@@ -2423,13 +2474,15 @@ local function buildSnapshot()
       errors[key] = tostring(value)
     end
   end
-  -- Like section(), but reuses the cached value until its event invalidates it. A failed
+  -- Like section(), but reuses the cached value until its event invalidates it (or, for a
+  -- soft section, until it is too old). A failed
   -- build keeps the previous value and is retried on the next snapshot.
   local function heavySection(key, fn)
-    if not heavyFresh[key] then
+    local builtAt, maxAge = heavyFresh[key], session.SOFT_SECONDS[key]
+    if not builtAt or (maxAge and GetTime() - builtAt >= maxAge) then
       local ok, value = measured(key, fn)
       if ok then
-        heavyCache[key], heavyFresh[key] = value, true
+        heavyCache[key], heavyFresh[key] = value, GetTime()
       else
         errors[key] = tostring(value)
       end
@@ -2466,22 +2519,23 @@ local function buildSnapshot()
     return inInstance and { name = GetInstanceInfo(), type = instanceType } or nil
   end)
   section("party", function() return IsInGroup() and partyMembers() or nil end)
-  section("onlineFriends", getOnlineFriends)
+  heavySection("onlineFriends", getOnlineFriends)
   section("guild", getGuild)
-  section("communities", getCommunities)
+  heavySection("communities", getCommunities)
   section("pvpFlagged", function() return UnitIsPVP("player") and true or false end)
   section("currentRun", function()
     local run = history().openRun
     return run and { dungeon = run.dungeon, startedAt = run.startedAt, xpSoFar = history().xpTotal - (run.startXP or 0) } or nil
   end)
   section("target", getTarget)
-  section("quests", getQuestLog)
+  heavySection("quests", getQuestLog)
   section("questLog", getQuestLogSize)
   section("pace", getPace)
   heavySection("completedQuests", getCompletedQuests)
   section("equipment", getEquipment)
-  section("bags", getBags)
+  heavySection("bags", getBags)
   section("skills", getSkills)
+  section("reputations", session.reputations)
   -- Talent text arrives late from the server: rebuild on the next snapshots until it is all
   -- there (a few tries, since some talents have no description at all).
   talentsIncomplete = false
@@ -2605,6 +2659,7 @@ pcall(frame.RegisterEvent, frame, "PLAYER_REGEN_DISABLED")
 pcall(frame.RegisterEvent, frame, "ADDON_ACTION_BLOCKED")
 pcall(frame.RegisterEvent, frame, "ADDON_ACTION_FORBIDDEN")
 for event in pairs(HEAVY_EVENTS) do pcall(frame.RegisterEvent, frame, event) end
+for event in pairs(session.SOFT_EVENTS) do pcall(frame.RegisterEvent, frame, event) end
 function session.onEvent(_, event, arg1, arg2, arg3, arg4)
   -- A level or a trained skill changes what can be worn: ask the game again.
   if event == "PLAYER_LEVEL_UP" or event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
@@ -2616,6 +2671,7 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
     heavyFresh[HEAVY_EVENTS[event]] = nil
     if HEAVY_EVENTS[event] == "talents" then heavyFresh.traitSystems, talentRetries, perkRetries = nil, 0, 0 end
   end
+  for _, key in ipairs(session.SOFT_EVENTS[event] or {}) do heavyFresh[key] = nil end
   if event == "PLAYER_LOGIN" then
     session.costSince = GetTime()
     -- Clean recipe lists saved under the wrong profession by older versions.
@@ -2679,6 +2735,7 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
   elseif event == "PLAYER_LOGOUT" then
     -- Fires on /reload and logout: refresh the snapshot so a plain /reload is enough.
     -- The periodic refresh already holds a fresh snapshot; this only adds a last update when data is still readable.
+    session.staleSoft()  -- the saved file must not carry a quest log or bags from two minutes ago
     pcall(buildSnapshot)
     session.question = nil
   elseif event == "TAXIMAP_OPENED" then
@@ -5748,6 +5805,7 @@ local function buildOptions()
   local function ask(question)
     frame:Hide()
     session.question = question ~= "" and question or nil
+    session.staleSoft()
     buildSnapshot()
     showCopyBox(compactText(TrailScoutDB or {}))
   end
