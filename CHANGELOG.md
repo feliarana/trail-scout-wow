@@ -3,7 +3,7 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
-## Unreleased
+## TrailScout 1.16.0
 
 - The snapshot TrailScout refreshes every 20 seconds now reuses your quest log, bags, online
   friends and communities until something changes them, so the addon allocates about a third less
