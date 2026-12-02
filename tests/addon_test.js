@@ -810,6 +810,7 @@ test("/scout route: a stop tied to a quest is skipped once the quest log says it
 
     -- An empty quest log (not loaded yet) proves nothing.
     STUB.quests = {}
+    STUB.fire("QUEST_LOG_UPDATE")  -- the game announces every change of the log
     slash("route 2")
     assert(STUB.arrow == "2. Dorn: Test of Strength", "skipped on an empty quest log")
   `);

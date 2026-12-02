@@ -2372,12 +2372,12 @@ local function invalidateHeavy()
   for key in pairs(heavyFresh) do heavyFresh[key] = nil end
 end
 
--- The four sections that made most of the periodic snapshot's garbage (quest log, bags,
--- online friends, communities) are cached the same way, with two differences: several events
+-- The sections that made most of the periodic snapshot's garbage (quest log, bags, online
+-- friends, communities, reputations) are cached the same way, with two differences: several events
 -- can make one stale, and each also expires after SOFT_SECONDS, because part of what it holds
 -- changes with no event at all (a friend's zone, a party member taking a quest, an item
 -- name that arrives late from the server).
-session.SOFT_SECONDS = { quests = 120, bags = 120, onlineFriends = 60, communities = 120 }
+session.SOFT_SECONDS = { quests = 120, bags = 120, onlineFriends = 60, communities = 120, reputations = 300 }
 session.SOFT_EVENTS = {
   QUEST_LOG_UPDATE = { "quests" }, QUEST_ACCEPTED = { "quests" }, QUEST_REMOVED = { "quests" },
   QUEST_TURNED_IN = { "quests" }, GROUP_ROSTER_UPDATE = { "quests" },
@@ -2387,7 +2387,19 @@ session.SOFT_EVENTS = {
   FRIENDLIST_UPDATE = { "onlineFriends" }, BN_FRIEND_INFO_CHANGED = { "onlineFriends" },
   BN_FRIEND_ACCOUNT_ONLINE = { "onlineFriends" }, BN_FRIEND_ACCOUNT_OFFLINE = { "onlineFriends" },
   CLUB_MEMBER_PRESENCE_UPDATED = { "communities" }, CLUB_MEMBER_UPDATED = { "communities" },
+  UPDATE_FACTION = { "reputations" },
 }
+
+-- The quest log for the route, the alerts and the Scout macro: the cached list while it is
+-- fresh, so they stop reading the whole log again on every check. An empty list is not
+-- kept: the log may simply not be loaded yet.
+function session.questLog()
+  local builtAt = heavyFresh.quests
+  if builtAt and GetTime() - builtAt < session.SOFT_SECONDS.quests then return heavyCache.quests end
+  local list = getQuestLog()
+  if list[1] then heavyCache.quests, heavyFresh.quests = list, GetTime() end
+  return list
+end
 
 -- Makes every soft section stale: before a snapshot the player asked for, and at logout.
 function session.staleSoft()
@@ -2535,7 +2547,7 @@ local function buildSnapshot()
   section("equipment", getEquipment)
   heavySection("bags", getBags)
   section("skills", getSkills)
-  section("reputations", session.reputations)
+  heavySection("reputations", session.reputations)
   -- Talent text arrives late from the server: rebuild on the next snapshots until it is all
   -- there (a few tries, since some talents have no description at all).
   talentsIncomplete = false
@@ -3280,7 +3292,7 @@ end
 function remind.stopDone(point)
   if type(point) ~= "table" or type(point.done) ~= "table" or #point.done == 0 then return false end
   local log, count = {}, 0
-  for _, q in ipairs(getQuestLog()) do
+  for _, q in ipairs(session.questLog()) do
     if q.id then log[q.id], count = q, count + 1 end
   end
   if count == 0 then return nil end  -- quest log not loaded yet: do not guess (nil: ask again)
@@ -3646,7 +3658,7 @@ local function macroTargets(questOnly)
     -- everywhere). Their own targets were added first, so a name in both lists stays.
     for _, name in ipairs(type(h.macroSkip) == "table" and h.macroSkip or {}) do skip[fold(name)] = true end
   end
-  for _, quest in ipairs((questOnly or not h.macroOnly) and getQuestLog() or {}) do
+  for _, quest in ipairs((questOnly or not h.macroOnly) and session.questLog() or {}) do
     if quest.id and not quest.complete then
       local placed = false
       if db then
@@ -4525,7 +4537,7 @@ function share.missingPrereqs(questID, done)
   if not done then
     done = {}
     for _, id in ipairs(getCompletedQuests()) do done[id] = true end
-    for _, q in ipairs(getQuestLog()) do if q.id then inLog[q.id] = true end end
+    for _, q in ipairs(session.questLog()) do if q.id then inLog[q.id] = true end end
   end
   local player = questieModule("QuestiePlayer")
   local function forUs(id)  -- the Horde or Alliance copy of a quest, whichever fits this character
@@ -5116,7 +5128,7 @@ local function checkAlerts()
     local grays = {}
     if full and not alertState.questLog then
       local range = try(GetQuestGreenRange, "player") or 8
-      for _, quest in ipairs(getQuestLog()) do
+      for _, quest in ipairs(session.questLog()) do
         if quest.title and type(quest.level) == "number" and not quest.complete
             and quest.level > 0 and quest.level + range < UnitLevel("player") and #grays < 4 then
           grays[#grays + 1] = quest.title
