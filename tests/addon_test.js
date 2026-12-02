@@ -85,6 +85,12 @@ test("login builds a complete snapshot with no section errors", () => {
     assert(snap.upkeep.freeSlots == 15 and snap.upkeep.totalSlots == 16)
     assert(snap.pace and snap.pace.sessionXP == 0)
     assert(snap.talents.trees[1].nodes[1].name == "Endurance Training")
+    -- Reputations: the open header is dropped, the collapsed one is kept by name.
+    local reps = snap.reputations
+    assert(#reps == 3, "reputations: " .. #reps)
+    assert(reps[1].name == "Darkspear Trolls" and reps[1].standing == 6 and reps[1].id == 530)
+    assert(reps[1].value == 3500 and reps[1].max == 12000)
+    assert(reps[3].name == "Steamwheedle Cartel" and reps[3].collapsed == true)
   `);
 });
 
@@ -132,6 +138,35 @@ test("a death is logged once, with an unknown killer unless a hostile target is 
     STUB.target = { name = "Gankerino", hostile = true, player = true }
     STUB.fire("PLAYER_DEAD")
     assert(#deaths == 2 and deaths[2].killer == "Gankerino" and deaths[2].killerIsPlayer == true)
+  `);
+});
+
+test("the quest log and bags are rebuilt only after an event, when too old, or at logout", () => {
+  withAddon(ONE_ITEM + `
+    STUB.quests = { { id = 549, title = "WANTED: Syndicate Personnel", level = 22 } }
+  `, LOGIN + `
+    login()
+    local quests, bags, friends = TrailScoutDB.quests, TrailScoutDB.bags, TrailScoutDB.onlineFriends
+    STUB.advance(20)
+    assert(TrailScoutDB.quests == quests and TrailScoutDB.bags == bags, "rebuilt with nothing changed")
+    -- An event makes only its own section stale.
+    STUB.fire("QUEST_LOG_UPDATE")
+    STUB.advance(20)
+    assert(TrailScoutDB.quests ~= quests, "quest log not rebuilt after its event")
+    assert(TrailScoutDB.bags == bags, "bags rebuilt by a quest log event")
+    STUB.fire("BAG_UPDATE_DELAYED")
+    STUB.advance(20)
+    assert(TrailScoutDB.bags ~= bags, "bags not rebuilt after their event")
+    -- With no event at all a section still expires: friends after a minute, the rest after two.
+    quests, bags = TrailScoutDB.quests, TrailScoutDB.bags
+    STUB.advance(60)
+    assert(TrailScoutDB.onlineFriends ~= friends, "friends older than a minute were kept")
+    STUB.advance(80)
+    assert(TrailScoutDB.quests ~= quests and TrailScoutDB.bags ~= bags, "sections older than two minutes were kept")
+    -- A /reload saves what the game holds right now.
+    quests = TrailScoutDB.quests
+    STUB.fire("PLAYER_LOGOUT")
+    assert(TrailScoutDB.quests ~= quests, "the logout snapshot reused an old quest log")
   `);
 });
 

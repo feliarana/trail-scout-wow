@@ -321,6 +321,29 @@ def addon_load_lines(snap):
     return lines
 
 
+STANDINGS = {1: "Hated", 2: "Hostile", 3: "Unfriendly", 4: "Neutral", 5: "Friendly", 6: "Honored", 7: "Revered",
+             8: "Exalted"}
+
+
+def reputation_lines(snap):
+    """Reputations by standing, highest first (snapshot "reputations")."""
+    factions = [f for f in (snap.get("reputations") or []) if isinstance(f, dict)]
+    by_standing = {}
+    for f in factions:
+        if not f.get("collapsed"):
+            by_standing.setdefault(f.get("standing") or 0, []).append(f)
+    lines = []
+    for standing in sorted(by_standing, reverse=True):
+        names = ", ".join(f"{f.get('name')} {f.get('value', 0)}/{f.get('max', 0)}"
+                          for f in sorted(by_standing[standing], key=lambda f: -(f.get("value") or 0)))
+        lines.append(f"  {STANDINGS.get(standing, f'standing {standing}')}: {names}")
+    hidden = [str(f.get("name")) for f in factions if f.get("collapsed")]
+    if hidden:
+        lines.append("  not read, collapsed in the Reputation pane: " + ", ".join(hidden)
+                     + " (expand them in game, then /reload)")
+    return lines
+
+
 ERRORS_SHOWN = 10
 
 

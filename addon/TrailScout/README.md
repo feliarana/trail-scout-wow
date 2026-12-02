@@ -210,6 +210,7 @@ is stored under `errors`.
 | `spellbook`, `actionBars` | Known spells with rank, and what sits in each action slot |
 | `pet` | Name, family, level, XP, happiness (1 unhappy, 2 content, 3 happy) with its damage percentage, loyalty, the food types it eats, the abilities it knows with their rank (`abilities`) and its unspent training points (`trainingPoints`) |
 | `hearth` | Hearthstone bind location and cooldown left |
+| `reputations` | Every faction the Reputation pane lists: `standing` from 1 (Hated) to 8 (Exalted), with the points earned inside it (`value` of `max`). A header left collapsed in the pane hides its factions from the client, so it is kept by name with `collapsed` |
 | `mapSizes` | Width and height in yards of every zone map the client knows, so the offline tools can turn map percent into walking time |
 | `upkeep` | Free bag slots and durability |
 | `flights` | Known flight paths (recorded whenever the flight map opens) |

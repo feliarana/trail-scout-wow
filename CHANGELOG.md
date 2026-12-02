@@ -3,6 +3,14 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## Unreleased
+
+- The snapshot TrailScout refreshes every 20 seconds now reuses your quest log, bags, online
+  friends and communities until something changes them, so the addon allocates far less
+  memory while you play. A `/reload` or a question still saves what the game holds right then.
+- The snapshot now carries your reputations (`reputations`), and `tools/analyze.py` prints
+  them by standing, so an AI can tell which discounts and faction rewards you already have.
+
 ## TrailScout 1.15.0
 
 - `/scout route` can follow the real way to each stop when Shortest Path Forever is

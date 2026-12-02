@@ -288,6 +288,16 @@ function GetRealZoneText() return STUB.zone end
 function GetSubZoneText() return STUB.subZone end
 function GetBindLocation() return "Splintertree Post" end
 
+-- Reputation pane, classic API: a header, two factions and a collapsed header.
+STUB.factions = {
+  { "Horde", "", 4, 0, 3000, 0, false, false, true, false, false, false, false, 67 },
+  { "Darkspear Trolls", "", 6, 9000, 21000, 12500, false, false, false, false, true, false, true, 530 },
+  { "Orgrimmar", "", 5, 3000, 9000, 4200, false, false, false, false, true, false, true, 76 },
+  { "Steamwheedle Cartel", "", 4, 0, 3000, 0, false, false, true, true, false, false, false, 169 },
+}
+function GetNumFactions() return #STUB.factions end
+function GetFactionInfo(index) return unpack(STUB.factions[index] or {}) end
+
 C_Map = {}
 function C_Map.GetBestMapForUnit() return STUB.mapID end
 -- STUB.zoneMaps[uiMapID] = { width, height } in yards: the zones the client knows.
