@@ -3,6 +3,14 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## Unreleased
+
+- `tools/inventory.py` keeps more of what a character still uses instead of sending it to the
+  vendor or the auction house: keys, bandages it can use, food its pet eats, the book that
+  raises a profession's cap, and the materials of a recipe that still gives skill-ups.
+- The quest reward advice stays quiet when no reward is an upgrade and none of them sells,
+  such as the choice of your first mount. It used to name one as selling "for the most (0g 0s 0c)".
+
 ## TrailScout 1.16.0
 
 - The snapshot TrailScout refreshes every 20 seconds now reuses your quest log, bags, online

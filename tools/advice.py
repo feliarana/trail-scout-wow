@@ -543,7 +543,8 @@ PROFESSIONS = {"peletería": "leatherworking", "leatherworking": "leatherworking
                "tailoring": "tailoring", "cocina": "cooking", "cooking": "cooking", "alquimia": "alchemy",
                "alchemy": "alchemy", "encantamiento": "enchanting", "enchanting": "enchanting",
                "herrería": "blacksmithing", "blacksmithing": "blacksmithing", "ingeniería": "engineering",
-               "engineering": "engineering", "primeros auxilios": "first aid", "first aid": "first aid"}
+               "engineering": "engineering", "primeros auxilios": "first aid", "first aid": "first aid",
+               "pesca": "fishing", "fishing": "fishing"}
 # What the name of a recipe item starts with, and the professions that kind of recipe is for.
 RECIPE_PREFIX = {"patrón": ("leatherworking", "tailoring"), "pattern": ("leatherworking", "tailoring"),
                  "receta": ("cooking", "alchemy"), "recipe": ("cooking", "alchemy"),
@@ -558,11 +559,31 @@ MATERIALS = {
 }
 
 
+# Books that raise a secondary profession's cap from 150 to 225 (Classic ids and Classic rule:
+# learned at skill 125). Kept while the profession's cap is still below 225.
+SKILL_BOOKS = {16072: "cooking", 16084: "first aid", 16083: "fishing"}
+SKILL_BOOK_CAP = 225
+BANDAGE_TYPES = {"vendas", "bandages", "bandage"}
+KEY_TYPES = {"llave", "key"}
+KEY_NAME = re.compile(r"\b(llave|key)\b", re.IGNORECASE)
+# What a hunter's pet eats, as the client names it, and the vendor foods of each kind (the
+# same table the addon's pet food alert uses).
+DIETS = {"meat": "meat", "carne": "meat", "fish": "fish", "pescado": "fish", "bread": "bread", "pan": "bread",
+         "cheese": "cheese", "queso": "cheese", "fungus": "fungus", "hongo": "fungus", "hongos": "fungus",
+         "fruit": "fruit", "fruta": "fruit"}
+PET_FOODS = {
+    "meat": {117, 2287, 3770, 3771, 4599, 8952}, "fish": {787, 4592, 4593, 4594, 21552, 8957},
+    "bread": {4540, 4541, 4542, 4544, 4601, 8950}, "cheese": {2070, 414, 422, 1707, 3927, 8932},
+    "fungus": {4604, 4605, 4606, 4607, 4608, 8948}, "fruit": {4536, 4537, 4538, 4539, 4602, 8953},
+}
+
+
 def inventory_context(characters):
     """What the account's characters can use. `characters` is [(name, snapshot, history)].
 
-    Returns {"ammo": {kind: "who (weapon type)"}, "professions": {key: "who"}, "known": {recipe names}}."""
-    ctx = {"ammo": {}, "professions": {}, "known": set()}
+    Returns {"ammo": {kind: "who (weapon type)"}, "professions": {key: "who"}, "known": {recipe names},
+    "caps": {profession: skill cap}, "reagents": {itemID: "who needs it for what"}, "diet": {food kind: pet}}."""
+    ctx = {"ammo": {}, "professions": {}, "known": set(), "caps": {}, "reagents": {}, "diet": {}}
     for name, snap, hist in characters:
         equipment = snap.get("equipment") or []
         if isinstance(equipment, dict):
@@ -575,10 +596,24 @@ def inventory_context(characters):
             key = PROFESSIONS.get(str(skill.get("name") or "").lower())
             if key:
                 ctx["professions"].setdefault(key, name)
+                ctx["caps"].setdefault(key, skill.get("max") or 0)
         for book in ((hist or {}).get("recipes") or {}).values():
             for recipe in (book or {}).get("list") or []:
                 if recipe.get("name"):
                     ctx["known"].add(recipe["name"].casefold())
+                # What a recipe that still gives skill-ups is made of is worth more cooked,
+                # sewn or wrapped than sold.
+                color = DIFFICULTY.get(str(recipe.get("color")))
+                if color in SKILL_UP:
+                    for reagent in recipe.get("reagents") or []:
+                        if reagent.get("id"):
+                            ctx["reagents"].setdefault(reagent["id"], f"{name} needs it for {recipe.get('name')} "
+                                                                       f"({color}: it gives skill-ups)")
+        pet = snap.get("pet") or {}
+        for food in pet.get("foodTypes") or []:
+            kind = DIETS.get(str(food).casefold())
+            if kind:
+                ctx["diet"].setdefault(kind, pet.get("name") or f"{name}'s pet")
     return ctx
 
 
@@ -605,4 +640,20 @@ def inventory_rule(row, ctx):
             who = ctx["professions"][have[0]]
             sure = "" if len(candidates) == 1 else f" if it is a {have[0]} recipe"
             return "KEEP", f"recipe {who} does not know{sure}: learn it, or sell it if its skill is far off"
+    book = SKILL_BOOKS.get(iid)
+    if book in ctx["professions"] and ctx.get("caps", {}).get(book, 0) < SKILL_BOOK_CAP:
+        return "KEEP", (f"raises {ctx['professions'][book]}'s {book} cap to {SKILL_BOOK_CAP}: "
+                        f"learn it at skill 125 (Classic rule)")
+    if iid in ctx.get("reagents", {}):
+        return "KEEP", ctx["reagents"][iid]
+    # A key is bound and no vendor wants it, which is exactly what junk looks like.
+    if str(row.get("type") or "").casefold() in KEY_TYPES or (row.get("bound") and KEY_NAME.search(name)):
+        return "KEEP", "key: it opens a door or a chest"
+    if str(row.get("subType") or "").casefold() in BANDAGE_TYPES:
+        if row.get("unusable"):
+            return None, f"you cannot use it yet: {row['unusable']}"
+        return "KEEP", "bandage you can use"
+    for kind, pet in ctx.get("diet", {}).items():
+        if iid in PET_FOODS[kind]:
+            return "KEEP", f"food {pet} eats"
     return None, None

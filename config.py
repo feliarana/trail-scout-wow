@@ -142,7 +142,6 @@ KEEP_ITEMS = {
     2321: "LW: Fine Thread", 4293: "LW pattern (learn at 100)", 6476: "LW pattern",
     6470: "LW: Deviate Scale", 6471: "LW: Perfect Deviate Scale", 249427: "LW: check tooltip",
     # First Aid
-    2592: "First Aid: wool bandages (103 -> 150)", 4306: "First Aid: silk bandages at 150",
     3530: "Bandage (use)", 2581: "Bandage (use)",
     # Cooking
     5467: "Cooking", 5469: "Cooking", 6289: "Cooking", 6291: "Cooking (skill-up now)",

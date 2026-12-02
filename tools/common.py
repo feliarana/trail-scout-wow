@@ -244,7 +244,7 @@ def collect_items(snaps):
         b = meta.get(iid)
         if b:
             r["name"] = b.get("name") or r["name"]
-            for k in ("sell", "type", "subType", "reqLevel"):
+            for k in ("sell", "type", "subType", "reqLevel", "unusable"):
                 if b.get(k) is not None:
                     r[k] = b[k]
     return rows
