@@ -4967,7 +4967,7 @@ function remind.planTalent()
 end
 
 -- A quest that lets the player pick a reward: say which one is the upgrade, or, when none
--- is, which sells for the most. Shares the loot advice switch.
+-- is, which sells for the most; silent when none of them sells. Shares the loot advice switch.
 function remind.questReward(attempt)
   if not (hasWeights() and setting("lootAdvice")) then return end
   local count = try(GetNumQuestChoices) or 0
@@ -4990,7 +4990,9 @@ function remind.questReward(attempt)
   end
   if best then
     say(string.format(T("Quest reward: take %s (upgrade, +%.1f points)."), best, bestDelta))
-  elseif rich then
+  elseif rich and richPrice > 0 then
+    -- Rewards no vendor buys (a choice of mounts, of quest items) are a matter of taste:
+    -- "sells for the most (0g 0s 0c)" would only mislead.
     local coins = string.format("%dg %ds %dc", math.floor(richPrice / 10000), math.floor(richPrice / 100) % 100, richPrice % 100)
     say(string.format(T("Quest reward: none is an upgrade for you. %s sells for the most (%s)."), rich, coins))
   end
