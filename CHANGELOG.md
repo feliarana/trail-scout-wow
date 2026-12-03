@@ -5,6 +5,17 @@ is uploaded to CurseForge.
 
 ## Unreleased
 
+- `/whereis` finds quest items: `/whereis <item name>` points at what an open quest's item
+  comes from (the chest, plant or mob), and `/whereis quest` at the nearest thing to pick up
+  of all your open quests. The Scout macro cannot do it: an object in the world is not
+  something the game lets you target.
+- Route buttons under the floating button while a route is loaded: Next stop, Previous stop,
+  Restart route, Stop on map and Clear route, one click each instead of typing
+  `/scout route next`. They move with the floating button, a small button beside it folds
+  them away, and they have their own switch on the Settings page.
+- `/scout addons load` opens its report in the copy box by itself when the 30 seconds are
+  over, ready for Ctrl+C. In a fight it waits until the fight ends. The link in chat and
+  `/scout addons copy` still open it again.
 - `/scout route path on` hands Shortest Path Forever every stop left, not just the next one,
   so its tracker shows the time and distance of the whole route. Stops where you have
   something to do stay current until the route moves on.
