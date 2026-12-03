@@ -682,6 +682,49 @@ test("/scout route: Shortest Path Forever leads when installed, TomTom keeps the
   `);
 });
 
+// A Shortest Path that takes whole routes: NavigateRoute records the stops it was given.
+const SHORTEST_PATH_ROUTES = SHORTEST_PATH + `
+  STUB.pathRoutes, STUB.pathStop = {}, 1
+  ShortestPathForever.API.NavigateRoute = function(owner, stops)
+    STUB.pathRoutes[#STUB.pathRoutes + 1] = { owner = owner, stops = stops }
+    STUB.pathStop = 1
+    return STUB.pathAccepts
+  end
+  ShortestPathForever.API.CurrentStop = function() return STUB.pathStop end
+`;
+
+test("/scout route: Shortest Path Forever gets every stop left, so it can show the whole way", () => {
+  withAddon(ONE_ITEM + ROUTE + SHORTEST_PATH_ROUTES + `
+    STUB.installTomTom()
+    STUB.x, STUB.y = 0.30, 0.30
+  `, LOGIN + `
+    slash("route path on")
+    slash("route")
+    local sent = STUB.pathRoutes[#STUB.pathRoutes]
+    assert(sent and sent.owner == "TrailScout" and #sent.stops == 3, "the whole route was not handed over")
+    assert(#STUB.pathCalls == 0, "one stop alone must not be sent when routes are taken")
+    local first, second = sent.stops[1], sent.stops[2]
+    assert(first.map == 1424 and math.abs(first.x - 0.61) < 1e-9 and first.title == "1. Tarren Mill")
+    assert(first.hold == false, "a place to pass through is left to Shortest Path's own arrival")
+    assert(second.hold == true, "a stop with work to do must wait for the route")
+    assert(STUB.arrow == nil and STUB.waypointCount() == 3)
+
+    -- Shortest Path reached the first place by itself: the route follows it.
+    STUB.pathStop = 2
+    STUB.advance(1)
+    sent = STUB.pathRoutes[#STUB.pathRoutes]
+    assert(#sent.stops == 2 and sent.stops[1].title == "2. Mudsnout Blossoms", "the route did not follow Shortest Path")
+
+    -- A held stop only moves on when the route says so.
+    STUB.pathStop = 2
+    STUB.advance(3)
+    assert(#STUB.pathRoutes[#STUB.pathRoutes].stops == 2, "a stop with work to do must not be skipped")
+    slash("route next")
+    sent = STUB.pathRoutes[#STUB.pathRoutes]
+    assert(#sent.stops == 1 and sent.stops[1].title == "3. Lydon: Elixir of Agony")
+  `);
+});
+
 test("Route page: a switch chooses between Shortest Path's way and TomTom's arrow", () => {
   withAddon(ONE_ITEM + ROUTE + SHORTEST_PATH + `
     STUB.installTomTom()
