@@ -130,6 +130,25 @@ reputation), do one of these, in this order:
      recipes. Its quest and NPC tables are small, and it has no dialogue or drop data yet.
    - QuestieDB, through the tools: where things are and how quests chain. It has no
      dialogue and no mechanics.
+   - foreverchanges.pro: class spells and talent trees of the Forever client compared with
+     Classic. Use it to confirm or drop a fact labelled "Classic rule".
+   - Profession guides written for Forever, with its new recipes: Wowhead
+     (`wowhead.com/forever/profession-leveling-guides/`) and
+     `wow-professions.com/forever/`. Check one against the other.
+   - Warcraft Tavern's Forever section (`warcrafttavern.com/forever/`): class leveling
+     guides, and a database filled by what players meet in game. It is new: do not expect
+     drop rates there yet.
+   - Mobalytics (`mobalytics.gg/wow-forever/`): class guides, some with a talent path past
+     level 40. Most were written for the beta, which stopped at level 30.
+   - Metaforge (`metaforge.app/wow-forever/database`): a browsable item database.
+   - The ForeverDB addon (CurseForge `forever-db`): drop chances, vendors, spawns, trainers
+     and quest dialogue for other addons to read. The tools do not read it yet; when the
+     player has it installed, its tables are in their AddOns folder.
+
+   Blizzard hid about 40% of Forever's items from the game files (Icy Veins, September
+   2026), so no item database is complete: what the player's client shows wins. Leave out
+   sites that sell boosts (their guides are written to sell) and pages about a level cap
+   other than 60.
 4. **If none of them says, say so.** "The data does not say how he gives it: talk to him and
    tell me what he asks for" is a correct answer. A confident guess is not.
 
