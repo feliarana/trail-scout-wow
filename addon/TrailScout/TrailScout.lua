@@ -154,6 +154,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["nothing matches \"%s\" (NPCs and objects). Other players can only be tracked while in your party."] =
     "nada coincide con \"%s\" (NPCs y objetos). A otros jugadores solo se los puede seguir si están en tu grupo."
   L["Show on map"] = "Ver en mapa"
+  L["no open quest has an item to pick up at a known place."] =
+    "ninguna misión abierta tiene un objeto para recoger en un lugar conocido."
   L["nothing to show yet: use /whereis <name> first."] = "todavía no hay nada para mostrar: usa /whereis <nombre> primero."
   L["%s: no known spawn in the database."] = "%s: sin aparición conocida en la base de datos."
   L["%s: spawn zone %s has no map."] = "%s: la zona de aparición %s no tiene mapa."
@@ -372,6 +374,12 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Route"] = "Ruta"
   L["Follow route"] = "Seguir ruta"
   L["Next stop"] = "Siguiente parada"
+  L["Previous stop"] = "Parada anterior"
+  L["Restart route"] = "Reiniciar ruta"
+  L["Stop on map"] = "Parada en el mapa"
+  L["Route buttons under the floating button"] = "Botones de ruta debajo del botón flotante"
+  L["Hide the route buttons"] = "Ocultar los botones de ruta"
+  L["Show the route buttons"] = "Mostrar los botones de ruta"
   L["Clear route"] = "Borrar ruta"
   L["Go"] = "Ir"
   L["Click a stop to see it on the world map. Go makes it the current stop."] =
@@ -3225,6 +3233,20 @@ local function where(msg)
     say(T("Questie is not loaded yet; try again in a few seconds."))
     return
   end
+  -- A quest item is not a name Questie indexes: look for it among the open quests and point at
+  -- what it comes from. "/whereis quest" asks for the nearest thing to pick up of them all.
+  local folded = fold(msg)
+  local pickUp = folded == "quest" or folded == "mision" or folded == "item" or folded == "objeto"
+  local fromItem = false
+  if (pickUp or #found == 0) and remind.questItemSources then
+    local sources = remind.questItemSources(not pickUp and msg or nil)
+    if #sources > 0 then
+      found, fromItem = sources, true
+    elseif pickUp then
+      say(T("no open quest has an item to pick up at a known place."))
+      return
+    end
+  end
   if #found == 0 then
     say(string.format(T("nothing matches \"%s\" (NPCs and objects). Other players can only be tracked while in your party."), msg))
     return
@@ -3243,18 +3265,20 @@ local function where(msg)
   local info = try(C_Map.GetMapInfo, mapID)
   -- Only replace the current arrow once the new target is known.
   clearArrow()
-  if hasTomTom then setArrow(mapID, best.x, best.y, best.entry.name, true) end
-  lastWhere = { mapID = mapID, x = best.x, y = best.y, name = best.entry.name }
+  -- A quest item is named with what holds it: "Tablet Shard: Gri'lek the Wanderer".
+  local shown = best.entry.item and (best.entry.item .. ": " .. best.entry.name) or best.entry.name
+  if hasTomTom then setArrow(mapID, best.x, best.y, shown, true) end
+  lastWhere = { mapID = mapID, x = best.x, y = best.y, name = shown }
   local distance
   if best.dist >= 500000 then
     distance = T("other continent")
   else
     distance = string.format("%d yd (%d m)", math.floor(best.dist + 0.5), math.floor(best.dist * YARD_IN_METERS + 0.5))
   end
-  say(string.format("%s (%d) — %s %.1f, %.1f — %s %s", best.entry.name, best.entry.id,
+  say(string.format("%s (%d) — %s %.1f, %.1f — %s %s", shown, best.entry.id,
     info and info.name or "?", best.x, best.y, distance, mapLink()))
   if not hasTomTom then say(T("TomTom is not enabled; enable it to get the arrow.")) end
-  if #found > 1 then
+  if #found > 1 and not fromItem then
     local others = {}
     for i = 1, math.min(#found, 6) do
       if found[i] ~= best.entry then others[#others + 1] = found[i].name .. " (" .. found[i].id .. ")" end
@@ -3480,6 +3504,8 @@ end
 
 local function routeStart(index, quiet)
   local route = routeData()
+  -- A route pasted from an AI chat is new this session: its buttons appear now.
+  if remind.routeBar then pcall(remind.routeBar) end
   if not route then
     say(T(NO_ROUTE_HELP))
     return
@@ -3639,6 +3665,34 @@ local function questTargets(db, questID)
     end
   end
   return groups
+end
+
+-- "/whereis <quest item>" and "/whereis quest": what the items of the open quests come from,
+-- as entries nearestSpawn() takes, each carrying the item's name. With a name, every source
+-- of the items matching it; without one, only what lies in the world (a chest, a plant, a
+-- stone): an object cannot be targeted, so the Scout macro has no line for it, and the
+-- mobs are the macro's job.
+function remind.questItemSources(name)
+  local db, out, seen = questieModule("QuestieDB"), {}, {}
+  if not db then return out end
+  local key = name and fold(name)
+  for _, q in ipairs(session.questLog()) do
+    if q.id and not q.complete then
+      for _, group in ipairs(questTargets(db, q.id)) do
+        if group.item and (not key or fold(group.item):find(key, 1, true)) then
+          for _, entry in ipairs(group) do
+            local id = entry.kind .. entry.id
+            if (key or entry.kind == "object") and not seen[id] then
+              seen[id] = true
+              entry.item = group.item
+              out[#out + 1] = entry
+            end
+          end
+        end
+      end
+    end
+  end
+  return out
 end
 
 ----------------------------------------------------------------------------------------
@@ -5225,7 +5279,7 @@ end
 -- CPU time needs the scriptProfile CVar (off by default, it slows the game while on) or the
 -- client's own C_AddOnProfiler, on clients that have it. The result is printed, put in the copy
 -- box so it can be pasted to someone else, and kept in TrailScoutHistory.addonLoad.
-local addonLoad = { seconds = 30, keep = 40, shown = 8 }
+local addonLoad = { seconds = 30, keep = 40, shown = 8, waits = 150 }
 
 function addonLoad.sample()
   try(UpdateAddOnMemoryUsage)
@@ -5319,10 +5373,23 @@ function addonLoad.finish(first)
   if by == "grow" then
     say(T("no CPU numbers on this client yet: type /console scriptProfile 1, then /reload, and run it again. Turn it off afterwards (/console scriptProfile 0 and /reload): measuring slows the game."))
   end
-  -- The report lands 30 seconds later, in the middle of whatever the player is doing: a box
-  -- that takes the keyboard would eat their keys, so it is opened from a link.
+  -- The link opens the box again later; the box itself opens now, so a player asked to
+  -- "paste what it gives you" has the report in front of them and not the chat lines.
   say(T("full report, ready to paste to someone:") .. " |cff71d5ff|Haddon:TrailScout:load|h[" .. T("Copy the report")
     .. "]|h|r " .. T("(or /scout addons copy)"))
+  addonLoad.open(addonLoad.waits)
+end
+
+-- The copy box takes the keyboard, and in a fight those keys are the player's abilities: the
+-- box waits for the fight to end, looking again every two seconds.
+function addonLoad.open(waits)
+  if try(InCombatLockdown) then
+    if waits > 0 and C_Timer and C_Timer.After then
+      C_Timer.After(2, function() addonLoad.open(waits - 1) end)
+    end
+    return
+  end
+  addonLoad.copy()
 end
 
 function addonLoad.head(report)
@@ -5651,6 +5718,7 @@ local OPTION_CHECKS = {
   { key = "tooltip", label = "Score line on gear tooltips" },
   { key = "minimap", label = "Minimap button" },
   { key = "floating", label = "Floating button (drag it anywhere on screen)" },
+  { key = "routeBar", label = "Route buttons under the floating button", indent = true },
 }
 
 -- Help page: one entry per feature, title then explanation.
@@ -5702,7 +5770,7 @@ local function setOption(key, value)
   -- A reminder switched back on should be able to fire right away.
   for k in pairs(alertState) do alertState[k] = nil end
   if key == "minimap" and updateMinimapButton then updateMinimapButton() end
-  if key == "floating" and updateFloatButton then updateFloatButton() end
+  if (key == "floating" or key == "routeBar") and updateFloatButton then updateFloatButton() end
   if value then scheduleAlerts() end
 end
 
@@ -6298,6 +6366,7 @@ updateFloatButton = function()
   floatButton:ClearAllPoints()
   floatButton:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
   floatButton:SetShown(setting("floating"))
+  if remind.routeBar then remind.routeBar() end
 end
 
 local function buildFloatButton()
@@ -6323,6 +6392,72 @@ local function buildFloatButton()
     end
   end)
   return b
+end
+
+-- Route buttons: what a player types most while walking a route, one click each, in a column
+-- under the floating button. They move and hide with it, and are only there while a route is
+-- loaded. Each entry: label, what it does, the command its tooltip names.
+remind.ROUTE_BAR = {
+  { "Next stop", "next", "/scout route next" },
+  { "Previous stop", "back", "/scout route <n>" },
+  { "Restart route", "1", "/scout route 1" },
+  { "Stop on map", "map", "/scout route map" },
+  { "Clear route", "clear", "/scout route clear" },
+}
+
+function remind.routeBarClick(what)
+  -- "next" with no route under way starts or resumes it, as plain "/scout route" does.
+  if what == "back" then what = tostring(math.max(1, (routeIndex or 1) - 1)) end
+  routeCommand(what)
+end
+
+function remind.routeBar()
+  if not floatButton then return end
+  local bar = remind.routeBarFrame
+  if not bar then
+    bar = CreateFrame("Frame", "TrailScoutRouteBar", floatButton)
+    bar:SetSize(130, #remind.ROUTE_BAR * 22)
+    bar:SetPoint("TOPLEFT", floatButton, "BOTTOMLEFT", 0, -4)
+    bar.buttons = {}
+    for i, action in ipairs(remind.ROUTE_BAR) do
+      local b = make("Button", nil, bar, "UIPanelButtonTemplate")
+      b:SetSize(130, 20)
+      b:SetPoint("TOPLEFT", 0, -(i - 1) * 22)
+      b:SetText(T(action[1]))
+      b:SetScript("OnClick", function() remind.routeBarClick(action[2]) end)
+      b:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(action[3], 1, 1, 1)
+        GameTooltip:Show()
+      end)
+      b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+      bar.buttons[action[2]] = b
+    end
+    -- A small button beside the floating one folds the column away and brings it back; the
+    -- choice is kept for the character.
+    local fold = make("Button", "TrailScoutRouteBarFold", floatButton, "UIPanelButtonTemplate")
+    fold:SetSize(20, 20)
+    fold:SetPoint("BOTTOMLEFT", floatButton, "BOTTOMRIGHT", 2, 0)
+    fold:SetScript("OnClick", function()
+      history().routeBarFolded = not history().routeBarFolded or nil
+      remind.routeBar()
+    end)
+    fold:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(T(history().routeBarFolded and "Show the route buttons" or "Hide the route buttons"), 1, 1, 1)
+      GameTooltip:Show()
+    end)
+    fold:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    bar.fold = fold
+    remind.routeBarFrame = bar
+  end
+  local there = setting("routeBar") and routeData() ~= nil
+  local folded = history().routeBarFolded == true
+  bar.fold:SetShown(there)
+  bar.fold:SetText(folded and "+" or "-")
+  bar:SetShown(there and not folded)
 end
 
 local function buildMinimapButton()

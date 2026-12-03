@@ -1242,6 +1242,37 @@ test("/whereis: also finds world objects by name", () => {
   `);
 });
 
+test("/whereis: finds a quest item by its name, and the nearest thing to pick up with /whereis quest", () => {
+  withAddon(ONE_ITEM + QUESTIE + `
+    STUB.installTomTom()
+    STUB.questie.objects[2000] = { name = "Gri'lek the Wanderer", zone = 33, x = 24.8, y = 23.0, dist = 120 }
+    STUB.questie.npcs[700] = { name = "Bloodscalp Hunter", zone = 33, x = 25.4, y = 12.2, dist = 60 }
+    STUB.questie.items[4094] = { name = "Tablet Shard", objectDrops = { 2000 } }
+    STUB.questie.items[1519] = { name = "Bloodscalp Ear", npcDrops = { 700 } }
+    STUB.questie.quests[629] = { name = "The Vile Reef", objectives = { nil, nil, { 4094 } } }
+    STUB.questie.quests[189] = { name = "Bloodscalp Ears", objectives = { nil, nil, { 1519 } } }
+    STUB.quests = { { id = 629, title = "The Vile Reef", level = 37 }, { id = 189, title = "Bloodscalp Ears", level = 35 } }
+  `, LOGIN + `
+    login()
+    -- The item is no NPC or object: it is found through the quest that asks for it.
+    SlashCmdList.TRAILSCOUTWHERE("tablet shard")
+    assert(STUB.said("Tablet Shard: Gri'lek the Wanderer (2000)") and STUB.said("24.8, 23.0"), "quest item not found")
+    assert(STUB.arrow == "Tablet Shard: Gri'lek the Wanderer", tostring(STUB.arrow))
+    -- An item that drops from a mob is found by name too.
+    SlashCmdList.TRAILSCOUTWHERE("bloodscalp ear")
+    assert(STUB.arrow == "Bloodscalp Ear: Bloodscalp Hunter", tostring(STUB.arrow))
+    -- "/whereis quest": the nearest thing to pick up, mobs left to the Scout macro.
+    SlashCmdList.TRAILSCOUTWHERE("misión")
+    assert(STUB.arrow == "Tablet Shard: Gri'lek the Wanderer", "the mob is nearer but is not picked up: " .. tostring(STUB.arrow))
+    -- A finished quest has nothing left to pick up.
+    STUB.quests[1].complete = true
+    STUB.fire("QUEST_LOG_UPDATE")
+    STUB.clearChat()
+    SlashCmdList.TRAILSCOUTWHERE("quest")
+    assert(STUB.said("no open quest has an item to pick up"), "a finished quest must not be pointed at")
+  `);
+});
+
 test("/whereis: works without TomTom (no arrow), and explains an empty map request", () => {
   withAddon(ONE_ITEM + QUESTIE, `
     SlashCmdList.TRAILSCOUTWHERE("map")
@@ -1477,7 +1508,7 @@ test("/scout config opens a window with a switch per feature and the help", () =
     assert(frame and frame.shown, "the window did not open")
     assert(frame.pages.settings.shown and not frame.pages.help.shown, "it must open on the settings page")
     for _, key in ipairs({ "alerts", "alert_bags", "alert_durability", "alert_talents", "alert_quests", "alert_ammo", "alert_buffs", "alert_pet",
-                           "lootAdvice", "tooltip", "minimap", "floating" }) do
+                           "lootAdvice", "tooltip", "minimap", "floating", "routeBar" }) do
       assert(frame.checks[key], "no switch for " .. key)
       assert(frame.checks[key].checked == true, key .. " must start switched on")
     end
@@ -1701,6 +1732,54 @@ test("Start page: the search box finds things without typing a command", () => {
     login()
     assert(TrailScoutOptionsFrame.findHelp.text:find("Questie (not installed or disabled)", 1, true),
       "the page must say when Questie is missing")
+  `);
+});
+
+test("route buttons: under the floating button while a route is loaded, one click per command", () => {
+  // No route: no buttons.
+  withAddon(ONE_ITEM, LOGIN + `
+    login()
+    assert(TrailScoutRouteBar and not TrailScoutRouteBar.shown, "no buttons without a route")
+  `);
+  withAddon(ONE_ITEM + ROUTE + `
+    STUB.installTomTom()
+    STUB.x, STUB.y = 0.30, 0.30
+  `, LOGIN + `
+    login()
+    local bar = TrailScoutRouteBar
+    assert(bar and bar.shown, "the buttons must show while a route is loaded")
+    assert(bar.buttons.next.text == "Next stop" and bar.buttons.clear.text == "Clear route")
+    assert(STUB.arrow == "1. Tarren Mill")
+    STUB.click(bar.buttons.next)
+    assert(STUB.arrow == "2. Mudsnout Blossoms", "Next stop must move on")
+    STUB.click(bar.buttons.next)
+    STUB.click(bar.buttons.back)
+    assert(STUB.arrow == "2. Mudsnout Blossoms", "Previous stop must go back one")
+    STUB.click(bar.buttons["1"])
+    assert(STUB.arrow == "1. Tarren Mill", "Restart must go to the first stop")
+    STUB.click(bar.buttons.clear)
+    assert(STUB.arrow == nil and STUB.said("route cleared."))
+    -- With no route under way, Next stop starts it again.
+    STUB.click(bar.buttons.next)
+    assert(STUB.arrow == "1. Tarren Mill", "Next stop must start a route that is not under way")
+
+    -- The small button beside the floating one folds the column and brings it back.
+    local fold = TrailScoutRouteBarFold
+    assert(fold.shown and fold.text == "-")
+    STUB.click(fold)
+    assert(not bar.shown and fold.shown and fold.text == "+", "folding hides the column, not its button")
+    assert(TrailScoutHistory.routeBarFolded == true)
+    login()   -- a /reload keeps it folded
+    assert(not bar.shown and fold.text == "+")
+    STUB.click(fold)
+    assert(bar.shown and fold.text == "-" and TrailScoutHistory.routeBarFolded == nil)
+
+    -- Its own switch hides it; hiding the floating button hides it too.
+    slash("config")
+    STUB.click(TrailScoutOptionsFrame.checks.routeBar)
+    assert(not bar.shown and not fold.shown and TrailScoutHistory.settings.routeBar == false)
+    STUB.click(TrailScoutOptionsFrame.checks.routeBar)
+    assert(bar.shown and fold.shown)
   `);
 });
 
@@ -2315,8 +2394,9 @@ test("addon load: the report is in Spanish on an esMX client, in chat and in the
     assert(STUB.said("1. Details: 10.0 MB, 20.0 KB/s"), "first line")
     assert(STUB.said("2. TomTom: 2.0 MB, 0.0 KB/s"), "second line")
     assert(STUB.said("/console scriptProfile 1"), "CPU hint missing")
-    -- The report arrives while the player is busy: no box takes the keyboard, a link opens it.
-    assert(not (TrailScoutCopyFrame and TrailScoutCopyFrame.shown), "the copy box must not open by itself")
+    -- The report opens in the copy box by itself; the link opens it again.
+    assert(TrailScoutCopyFrame and TrailScoutCopyFrame.shown, "the copy box must open with the report")
+    TrailScoutCopyFrame:Hide()
     assert(STUB.said("reporte completo, listo para pegárselo a alguien:") and STUB.said("|Haddon:TrailScout:load|h[Copiar el reporte]|h"), "link line")
     STUB.clickLink("addon:TrailScout:load")
     assert(TrailScoutCopyFrame.shown, "the link opens the copy box")
@@ -2383,9 +2463,22 @@ test("addon load: many addons, memory given back and one loaded halfway are all 
     local printed = 0
     for _, line in ipairs(STUB.chat) do if line:find("KB/s", 1, true) then printed = printed + 1 end end
     assert(printed == 8, "chat lines: " .. printed)
-    slash("addons copy")
+    -- The report opens in the copy box by itself when the measuring ends.
+    assert(TrailScoutCopyFrame and TrailScoutCopyFrame.shown, "the copy box must open with the report")
     local _, inBox = TrailScoutCopyFrame.box.text:gsub("KB/s", "")
     assert(inBox == 40, "copy box lines: " .. inBox)
+    TrailScoutCopyFrame:Hide()
+    slash("addons copy")
+    assert(TrailScoutCopyFrame.shown, "/scout addons copy opens it again")
+    -- In a fight the box would take the keys of the player's abilities: it waits.
+    TrailScoutCopyFrame:Hide()
+    STUB.inCombat = true
+    slash("addons load")
+    STUB.advance(35)
+    assert(not TrailScoutCopyFrame.shown, "the copy box must not open during a fight")
+    STUB.inCombat = false
+    STUB.advance(3)
+    assert(TrailScoutCopyFrame.shown, "the copy box must open once the fight is over")
     -- The report survives into the snapshot as plain data.
     slash("")
     assert(#TrailScoutDB.addonLoad.addons == 40 and TrailScoutDB.addonLoad.memory > 0)
