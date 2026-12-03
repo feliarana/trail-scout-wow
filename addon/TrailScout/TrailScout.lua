@@ -375,6 +375,7 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Follow route"] = "Seguir ruta"
   L["Next stop"] = "Siguiente parada"
   L["Previous stop"] = "Parada anterior"
+  L["View route"] = "Ver ruta"
   L["Restart route"] = "Reiniciar ruta"
   L["Stop on map"] = "Parada en el mapa"
   L["Route buttons under the floating button"] = "Botones de ruta debajo del botón flotante"
@@ -6401,6 +6402,7 @@ remind.ROUTE_BAR = {
   { "Next stop", "next", "/scout route next" },
   { "Previous stop", "back", "/scout route <n>" },
   { "Restart route", "1", "/scout route 1" },
+  { "View route", "view", "/scout route list" },
   { "Stop on map", "map", "/scout route map" },
   { "Clear route", "clear", "/scout route clear" },
 }
@@ -6408,6 +6410,11 @@ remind.ROUTE_BAR = {
 function remind.routeBarClick(what)
   -- "next" with no route under way starts or resumes it, as plain "/scout route" does.
   if what == "back" then what = tostring(math.max(1, (routeIndex or 1) - 1)) end
+  -- Every stop with its Go button, to jump from any stop to any other: the Route page.
+  if what == "view" then
+    toggleOptions("route")
+    return
+  end
   routeCommand(what)
 end
 

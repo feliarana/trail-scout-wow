@@ -10,7 +10,8 @@ is uploaded to CurseForge.
   of all your open quests. The Scout macro cannot do it: an object in the world is not
   something the game lets you target.
 - Route buttons under the floating button while a route is loaded: Next stop, Previous stop,
-  Restart route, Stop on map and Clear route, one click each instead of typing
+  Restart route, View route (every stop with a Go button, to jump to any of them), Stop on
+  map and Clear route, one click each instead of typing
   `/scout route next`. They move with the floating button, a small button beside it folds
   them away, and they have their own switch on the Settings page.
 - `/scout addons load` opens its report in the copy box by itself when the 30 seconds are
