@@ -5,6 +5,9 @@ is uploaded to CurseForge.
 
 ## Unreleased
 
+- `/scout route path on` hands Shortest Path Forever every stop left, not just the next one,
+  so its tracker shows the time and distance of the whole route. Stops where you have
+  something to do stay current until the route moves on.
 - `tools/inventory.py` keeps more of what a character still uses instead of sending it to the
   vendor or the auction house: keys, bandages it can use, food its pet eats, the book that
   raises a profession's cap, and the materials of a recipe that still gives skill-ups.

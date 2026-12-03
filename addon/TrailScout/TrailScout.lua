@@ -3317,9 +3317,11 @@ end
 -- Shortest Path Forever plans the real way to a place (roads, flights, zeppelins) and draws
 -- it on both maps, where TomTom's arrow points straight at the stop, through walls. When it
 -- is installed and the player asks for it ("/scout route path on", or the switch on the
--- Route page) the current stop is handed to it through its public API and TomTom keeps only
--- the pins. Off by default: the straight arrow with its distance is the simpler thing to read.
+-- Route page) the route from the current stop on is handed to it through its public API and
+-- TomTom keeps only the pins. Off by default: the straight arrow with its distance is the
+-- simpler thing to read.
 remind.PATH_OWNER = "TrailScout"
+remind.PATH_STOPS = 64  -- the most stops Shortest Path takes in one route
 remind.PATH_TRIES = 30  -- seconds a refused stop is offered again (combat, addon still loading)
 
 -- `always`: even while the hand-over is switched off (to cancel a journey started before, and
@@ -3330,21 +3332,47 @@ function remind.pathApi(always)
   return type(api) == "table" and type(api.Navigate) == "function" and api or nil
 end
 
--- True when Shortest Path took the stop. It wants map fractions, the route holds percents.
-function remind.pathGuide(point)
+-- True when Shortest Path took the route from stop `index` on: with every stop left it shows
+-- the time and distance of the whole way, not just of the next leg. It wants map fractions,
+-- the route holds percents. A stop where the player has something to do is held (`hold`):
+-- Shortest Path stays on it until the route itself moves on and hands the rest over again.
+-- A version without NavigateRoute gets the current stop alone.
+function remind.pathGuide(index)
   local api = remind.pathApi()
   if not api then return false end
-  if try(api.Navigate, remind.PATH_OWNER, point.m, point.x / 100, point.y / 100, point.label) ~= true then
-    return false
+  local points, taken = routeData().points, nil
+  remind.pathRoute = nil
+  if type(api.NavigateRoute) == "function" then
+    local stops = {}
+    for i = index, math.min(#points, index + remind.PATH_STOPS - 1) do
+      local point = points[i]
+      stops[#stops + 1] = { map = point.m, x = point.x / 100, y = point.y / 100, title = point.label,
+        hold = point.kind ~= "poi" }
+    end
+    taken = try(api.NavigateRoute, remind.PATH_OWNER, stops)
+    remind.pathRoute = taken == true or nil
+  else
+    local point = points[index]
+    taken = try(api.Navigate, remind.PATH_OWNER, point.m, point.x / 100, point.y / 100, point.label)
   end
+  if taken ~= true then return false end
   remind.pathGuided = true
   return true
+end
+
+-- Shortest Path counts a place it only passes through as reached from 15 yards, which on a
+-- small map (a city) is before the route does: true when it has moved on by itself.
+function remind.pathMovedOn()
+  local api = remind.pathRoute and remind.pathApi()
+  if not (api and type(api.CurrentStop) == "function") then return false end
+  local at = try(api.CurrentStop, remind.PATH_OWNER)
+  return type(at) == "number" and at > 1
 end
 
 function remind.pathCancel()
   local api = remind.pathGuided and remind.pathApi(true)
   if api and type(api.Cancel) == "function" then try(api.Cancel, remind.PATH_OWNER) end
-  remind.pathGuided, remind.pathOwed = nil, nil
+  remind.pathGuided, remind.pathOwed, remind.pathRoute = nil, nil, nil
 end
 
 -- Something can show the way: TomTom's arrow or Shortest Path's journey.
@@ -3392,7 +3420,7 @@ local function routeGoTo(index)
   routeIndex, routeArrived = index, nil
   history().routeState = { id = route.createdAt, index = index }
   -- With Shortest Path leading, TomTom only keeps the pin: two arrows would disagree.
-  local guided = remind.pathGuide(route.points[index])
+  local guided = remind.pathGuide(index)
   local owed = not guided and remind.pathApi() and remind.PATH_TRIES or nil
   -- Refused (it takes no stop in combat): end the journey to the stop before, or its path and
   -- arrow keep leading there while the route has moved on. TomTom's arrow fills in.
@@ -3409,7 +3437,7 @@ local function routeTick()
   local point, pos = route.points[routeIndex], unitMapPos("player")
   -- Shortest Path refused the stop (in combat, or not loaded yet): offer it again.
   if remind.pathOwed then
-    if remind.pathGuide(point) then
+    if remind.pathGuide(routeIndex) then
       remind.pathOwed = nil
       routeAddWaypoint(routeIndex, false)
     elseif not (InCombatLockdown and InCombatLockdown()) then
@@ -3432,6 +3460,11 @@ local function routeTick()
   if stopDone then
     routeRemoveWaypoint(routeIndex)
     routeGoTo(routeIndex)
+    return
+  end
+  if point.kind == "poi" and remind.pathMovedOn() then
+    routeRemoveWaypoint(routeIndex)
+    routeGoTo(routeIndex + 1)
     return
   end
   if pos.mapID ~= point.m or not (pos.x and pos.y) then return end
