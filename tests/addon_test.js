@@ -1763,6 +1763,14 @@ test("route buttons: under the floating button while a route is loaded, one clic
     STUB.click(bar.buttons.next)
     assert(STUB.arrow == "1. Tarren Mill", "Next stop must start a route that is not under way")
 
+    -- View route opens the window on the Route page, where every stop has a Go button.
+    if TrailScoutOptionsFrame then TrailScoutOptionsFrame:Hide() end
+    STUB.click(bar.buttons.view)
+    assert(TrailScoutOptionsFrame.shown and TrailScoutOptionsFrame.page == "route", "View route must open the Route page")
+    STUB.click(TrailScoutOptionsFrame.routeRows[3].go)
+    assert(STUB.arrow == "3. Lydon: Elixir of Agony", "Go must jump to that stop")
+    TrailScoutOptionsFrame:Hide()
+
     -- The small button beside the floating one folds the column and brings it back.
     local fold = TrailScoutRouteBarFold
     assert(fold.shown and fold.text == "-")
