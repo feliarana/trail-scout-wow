@@ -3,7 +3,7 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
-## Unreleased
+## TrailScout 1.17.0
 
 - `/whereis` finds quest items: `/whereis <item name>` points at what an open quest's item
   comes from (the chest, plant or mob), and `/whereis quest` at the nearest thing to pick up

@@ -13,8 +13,8 @@
 ## What it does
 
 - **Plan with an AI** — ready-made questions about your next steps, your quests, your talents, what to sell and your gear. Or type your own: `/scout <question>`.
-- **Routes** — ask the AI for a route, paste the line it gives you, and `/scout route` walks it stop by stop with waypoints. Stops tick themselves off as you finish each quest.
-- **Find anything** — `/whereis <name>` points an arrow at an NPC, an object or a party member, and opens the map on it.
+- **Routes** — ask the AI for a route, paste the line it gives you, and `/scout route` walks it stop by stop with waypoints. Stops tick themselves off as you finish each quest, and buttons under the floating button move you along the route with one click.
+- **Find anything** — `/whereis <name>` points an arrow at an NPC, an object, what a quest item comes from or a party member, and opens the map on it.
 - **Loot advice** — NEED or GREED on every roll, and a score on gear tooltips against what you wear. Stat weights for every class and role.
 - **Reminders** — full bags, broken gear, unspent talent points, low ammo or reagents, an unhappy pet. Each one has its own switch.
 - **Group tools** — `/scout share` sends your route to the party, and `/scout ready` says what you are short of before a dungeon.
@@ -48,8 +48,8 @@ Everything is also a button in the window: nothing has to be typed.
 ### Qué hace
 
 - **Planifica con una IA** — preguntas listas sobre tus próximos pasos, tus misiones, tus talentos, qué vender y tu equipo. O escribe la tuya: `/scout <pregunta>`.
-- **Rutas** — pídele una ruta a la IA, pega la línea que te da, y `/scout route` la recorre parada por parada con puntos en el mapa. Las paradas se tachan solas al terminar cada misión.
-- **Encuentra lo que sea** — `/whereis <nombre>` apunta una flecha a un NPC, un objeto o un miembro del grupo, y abre el mapa ahí.
+- **Rutas** — pídele una ruta a la IA, pega la línea que te da, y `/scout route` la recorre parada por parada con puntos en el mapa. Las paradas se tachan solas al terminar cada misión, y unos botones debajo del botón flotante te mueven por la ruta con un clic.
+- **Encuentra lo que sea** — `/whereis <nombre>` apunta una flecha a un NPC, un objeto, de dónde sale un objeto de misión o un miembro del grupo, y abre el mapa ahí.
 - **Consejo de botín** — NECESIDAD o CODICIA en cada tirada, y un puntaje en los tooltips de equipo contra lo que llevas puesto. Pesos de estadísticas para cada clase y rol.
 - **Avisos** — bolsas llenas, equipo roto, talentos sin gastar, poca munición o componentes, mascota descontenta. Cada uno se apaga por separado.
 - **Herramientas de grupo** — `/scout share` le envía tu ruta al grupo, y `/scout ready` dice qué te falta antes de una mazmorra.
