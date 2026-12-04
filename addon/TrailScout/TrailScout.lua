@@ -308,8 +308,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "/scout abre una caja con un resumen de tu personaje. Presiona Ctrl+C y pégalo en cualquier chat de IA con tu pregunta. /scout <pregunta> mete la pregunta dentro del resumen. /reload escribe la foto completa al disco para las herramientas offline; el juego solo guarda datos de addons al recargar o salir."
   L["Find NPCs, objects and party members"] =
     "Encontrar NPCs, objetos y miembros del grupo"
-  L["/whereis <name> finds the nearest NPC or world object with that name: how far it is, an arrow to it and a [Show on map] link. /whereis <party member> follows them. /whereis alone uses your target, /whereis map opens the map again and /whereis off removes the arrow. Needs Questie; TomTom adds the arrow."] =
-    "/whereis <nombre> encuentra el NPC u objeto del mundo más cercano con ese nombre: a qué distancia está, una flecha y un link [Ver en mapa]. /whereis <miembro del grupo> lo sigue. /whereis solo usa tu objetivo, /whereis map vuelve a abrir el mapa y /whereis off saca la flecha. Necesita Questie; TomTom agrega la flecha."
+  L["/whereis <name> finds the nearest NPC or world object with that name: how far it is, an arrow to it and a [Show on map] link. /whereis <party member> follows them, and the name of an item an open quest asks for points at what it comes from (/whereis quest: the nearest of them all). /whereis alone uses your target, /whereis map opens the map again and /whereis off removes the arrow. Needs Questie; TomTom adds the arrow."] =
+    "/whereis <nombre> encuentra el NPC u objeto del mundo más cercano con ese nombre: a qué distancia está, una flecha y un link [Ver en mapa]. /whereis <miembro del grupo> lo sigue, y el nombre de un objeto que pide una misión abierta apunta a de dónde sale (/whereis quest: el más cercano de todos). /whereis solo usa tu objetivo, /whereis map vuelve a abrir el mapa y /whereis off saca la flecha. Necesita Questie; TomTom agrega la flecha."
   L["Routes"] =
     "Rutas"
   L["/scout route walks a route stop by stop with waypoints. At a quest stop it tells you that you arrived and waits: type /scout route next when you are done. /scout route <number> jumps to a stop, /scout route list prints every stop, /scout route map <number> opens the world map on a stop and /scout route clear removes the route. A reload resumes where you were. To get a route, press \"Plan a route for me\" on the Start page, ask your AI chat and paste the TSR1 line it answers with; the offline tools can make one too. Needs TomTom, and Questie to place quest stops."] =
@@ -341,8 +341,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "/scout [pregunta]: arma la foto y abre una caja para copiar un resumen a un chat de IA."
   L["/reload: writes the full snapshot to disk (the game only saves addon data on reload or logout)."] =
     "/reload: escribe la foto completa al disco (el juego solo guarda datos de addons al recargar o salir)."
-  L["/whereis <npc | object | party member>: finds it, with an arrow (TomTom) and a link to see it on the map. /whereis map opens the map again, /whereis off clears the arrow. Needs Questie."] =
-    "/whereis <npc | objeto | miembro del grupo>: lo encuentra, con flecha (TomTom) y un link para verlo en el mapa. /whereis map vuelve a abrir el mapa, /whereis off borra la flecha. Necesita Questie."
+  L["/whereis <npc | object | quest item | party member>: finds it, with an arrow (TomTom) and a link to see it on the map. /whereis quest finds the nearest quest item to pick up, /whereis map opens the map again, /whereis off clears the arrow. Needs Questie."] =
+    "/whereis <npc | objeto | objeto de misión | miembro del grupo>: lo encuentra, con flecha (TomTom) y un link para verlo en el mapa. /whereis quest busca el objeto de misión más cercano para recoger, /whereis map vuelve a abrir el mapa, /whereis off borra la flecha. Necesita Questie."
   L["/scout <shift-clicked item>: NEED or GREED verdict against what you wear."] =
     "/scout <item con shift-clic>: veredicto de NECESIDAD o CODICIA contra lo que tienes puesto."
   L["/scout abilities: lists what you have learned, each ability with its highest rank, and your skills with their level."] =
@@ -5617,7 +5617,7 @@ local HELP_LINES = {
   "TrailScout saves a snapshot of your character (quests, gear, bags, talents, friends) that an AI assistant or the offline tools can read to plan your next steps.",
   "/scout [question]: build the snapshot and open a box to copy a summary into an AI chat.",
   "/reload: writes the full snapshot to disk (the game only saves addon data on reload or logout).",
-  "/whereis <npc | object | party member>: finds it, with an arrow (TomTom) and a link to see it on the map. /whereis map opens the map again, /whereis off clears the arrow. Needs Questie.",
+  "/whereis <npc | object | quest item | party member>: finds it, with an arrow (TomTom) and a link to see it on the map. /whereis quest finds the nearest quest item to pick up, /whereis map opens the map again, /whereis off clears the arrow. Needs Questie.",
   "/scout <shift-clicked item>: NEED or GREED verdict against what you wear.",
   "/scout weights: show or set the stat weights used for loot advice and tooltips.",
   "/scout abilities: lists what you have learned, each ability with its highest rank, and your skills with their level.",
@@ -5729,7 +5729,7 @@ local HELP_TOPICS = {
   { "Ask an AI about your character",
     "/scout opens a box with a summary of your character. Press Ctrl+C and paste it into any AI chat with your question. /scout <question> puts the question inside the summary. /reload writes the full snapshot to disk for the offline tools; the game only saves addon data on reload or logout." },
   { "Find NPCs, objects and party members",
-    "/whereis <name> finds the nearest NPC or world object with that name: how far it is, an arrow to it and a [Show on map] link. /whereis <party member> follows them. /whereis alone uses your target, /whereis map opens the map again and /whereis off removes the arrow. Needs Questie; TomTom adds the arrow." },
+    "/whereis <name> finds the nearest NPC or world object with that name: how far it is, an arrow to it and a [Show on map] link. /whereis <party member> follows them, and the name of an item an open quest asks for points at what it comes from (/whereis quest: the nearest of them all). /whereis alone uses your target, /whereis map opens the map again and /whereis off removes the arrow. Needs Questie; TomTom adds the arrow." },
   { "Routes",
     "/scout route walks a route stop by stop with waypoints. At a quest stop it tells you that you arrived and waits: type /scout route next when you are done. /scout route <number> jumps to a stop, /scout route list prints every stop, /scout route map <number> opens the world map on a stop and /scout route clear removes the route. A reload resumes where you were. To get a route, press \"Plan a route for me\" on the Start page, ask your AI chat and paste the TSR1 line it answers with; the offline tools can make one too. Needs TomTom, and Questie to place quest stops." },
   { "Loot advice",

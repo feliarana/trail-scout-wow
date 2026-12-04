@@ -23,10 +23,13 @@ and reminders. Any class, Horde or Alliance. English and Spanish.
   setup, nothing to install besides the addon. `/scout` does the same from chat.
 - **Find any NPC or object.** `/whereis Lydon` puts an arrow on the nearest one, tells you
   how far it is and gives you a **[Show on map]** link to click when it is far away. It works
-  for things in the world too (`/whereis mudsnout blossom`) and follows a party member:
+  for things in the world too (`/whereis mudsnout blossom`), for the item an open quest asks
+  for (it points at the chest, plant or mob it comes from) and follows a party member:
   `/whereis Mauro`.
 - **Follow a route.** Ask the AI to *plan a route*, paste the line it answers with, and
   `/scout route` walks you stop by stop with waypoints: objectives first, turn-ins last.
+  Buttons under the floating button move to the next stop, go back, list the stops or clear
+  the route with one click.
 - **Know what to roll.** NEED or GREED in chat on every loot roll, and a line on every gear
   tooltip saying how much better or worse it is than what you wear.
 - **Stop forgetting things.** A warning when your bags are almost full, your gear is about to
@@ -74,8 +77,8 @@ for another, so get those two yourself.
 | `/scout [question]` | Summary of your character to copy into an AI chat. |
 | `/scout config` | The settings and help window (same as the minimap button). |
 | `/scout help` | Every command, explained in chat. |
-| `/whereis <npc \| object \| party member>` | Finds it: distance, arrow and a link to see it on the world map. `/whereis` alone uses your target, `/whereis map` opens the map again. |
-| `/scout route` | Start (or resume) the loaded route. `/scout route next` moves on, `/scout route list` prints every stop, `/scout route map <n>` opens the world map on one, `/scout route clear` removes it. With Shortest Path Forever installed, `/scout route path on` shows the real way to each stop instead of TomTom's straight arrow (off by default). |
+| `/whereis <npc \| object \| quest item \| party member>` | Finds it: distance, arrow and a link to see it on the world map. For an item of an open quest it points at what the item comes from, and `/whereis quest` at the nearest one to pick up. `/whereis` alone uses your target, `/whereis map` opens the map again. |
+| `/scout route` | Start (or resume) the loaded route. `/scout route next` moves on, `/scout route list` prints every stop, `/scout route map <n>` opens the world map on one, `/scout route clear` removes it. While a route is loaded, buttons under the floating button do the same with one click (Next stop, Previous stop, Restart route, View route, Stop on map, Clear route); a small button folds them away. With Shortest Path Forever installed, `/scout route path on` hands it every stop left, so it shows the real way and the time and distance of the whole route instead of TomTom's straight arrow (off by default). |
 | `/scout share` | Send the loaded route to your group. Members with TrailScout take it with `/scout share accept`; the rest see the current stop in party chat. |
 | `/scout ready` | Before a dungeon: says in party chat what you are short of; members with TrailScout answer with theirs. |
 | `/scout macro` | Writes a macro named Scout that targets, marks and attacks the mobs of your quests, and keeps it current. Drag it from `/macro` to a bar. |
