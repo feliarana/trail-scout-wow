@@ -66,6 +66,11 @@ class GearWeightsTest(unittest.TestCase):
         self.assertEqual(analyze.score(bow, addon, addon_keys=True), 142)
         self.assertEqual(analyze.score(sword, addon, addon_keys=True), 32)
 
+    def test_an_enchant_counts_toward_the_score(self):
+        boots = {"slot": "INVTYPE_FEET", "stats": {"sta": 3, "armor": 70}, "enchant": {"sta": 3, "armor": 24}}
+        self.assertAlmostEqual(analyze.score(boots, {"sta": 0.75, "armor": 0.03}), 6 * 0.75 + 94 * 0.03)
+        self.assertEqual(boots["stats"], {"sta": 3, "armor": 70})
+
     def test_armor_follows_the_class_and_level(self):
         self.assertTrue(analyze.wearable("Mail", "WARRIOR", 30))
         self.assertFalse(analyze.wearable("Plate", "WARRIOR", 39))

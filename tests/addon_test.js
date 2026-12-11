@@ -143,6 +143,38 @@ test("crit and hit come from the client as rating points and are saved per 1%", 
   `);
 });
 
+test("the enchant on worn gear counts when a drop is compared with it", () => {
+  withAddon(`
+    ENCHANTED_TOOLTIP_LINE = "Encantado: %s"
+    ITEM_MOD_STAMINA_SHORT, ITEM_MOD_AGILITY_SHORT, RESISTANCE0_NAME = "Aguante", "Agilidad", "Armadura"
+    ITEM_MOD_ATTACK_POWER_SHORT, ITEM_MOD_RANGED_ATTACK_POWER_SHORT = "Poder de ataque", "Poder de ataque a distancia"
+    WORN = "|cff1eff00|Hitem:9200:66:0:0:0:0:0:0|h[Vorrel's Boots]|h|r"
+    STUB.items[WORN] = { id = 9200, name = "Vorrel's Boots", link = WORN, equipLoc = "INVTYPE_FEET", classID = 4,
+      subClassID = 2, stats = { ITEM_MOD_AGILITY_SHORT = 7 } }
+    STUB.equipped[8] = WORN
+    DROP = STUB.item({ id = 9201, name = "Scarlet Boots", equipLoc = "INVTYPE_FEET", classID = 4, subClassID = 2,
+      stats = { ITEM_MOD_AGILITY_SHORT = 8 } })
+    STUB.bags[0] = { size = 16, [1] = { DROP, 1 } }
+    C_TooltipInfo = { GetHyperlink = function(link)
+      local def = STUB.items[link]
+      if not def then return nil end
+      local lines = { { leftText = def.name }, { leftText = "Feet" } }
+      if link == WORN then lines[3] = { leftText = "Encantado: Aguante +3 y armadura +24" } end
+      return { lines = lines }
+    end }
+  `, LOGIN + `
+    login()
+    slash("weights agi=1 sta=1 armor=0.5")
+    STUB.clearChat()
+    slash(DROP)
+    -- 8 agility against 7 agility + 3 stamina + 24 armor (12): not an upgrade any more.
+    assert(STUB.said("GREED") and not STUB.said("upgrade"), table.concat(STUB.chat, " | "))
+    STUB.fire("PLAYER_LOGOUT")
+    local worn = TrailScoutDB.equipment and (TrailScoutDB.equipment[8] or TrailScoutDB.equipment["8"])
+    assert(worn and worn.enchant and worn.enchant.sta == 3 and worn.enchant.armor == 24, "enchant missing from the snapshot")
+  `);
+});
+
 test("a death is logged once, with an unknown killer unless a hostile target is up", () => {
   withAddon(ONE_ITEM, LOGIN + `
     login()

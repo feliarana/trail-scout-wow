@@ -67,7 +67,9 @@ def score(item, weights, addon_keys=False):
     config.STAT_WEIGHTS uses "dps" for the ranged weapon only. Weights saved by the addon
     (addon_keys) use "dps" for melee weapons and "rdps" for ranged ones.
     """
-    stats = item.get("stats") or {}
+    stats = dict(item.get("stats") or {})
+    for key, value in (item.get("enchant") or {}).items():  # what its enchant or armor kit adds
+        stats[key] = (stats.get(key) or 0) + value
     ranged = item.get("slot") in RANGED
     total = 0.0
     for key, weight in weights.items():

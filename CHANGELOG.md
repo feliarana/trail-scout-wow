@@ -8,6 +8,10 @@ is uploaded to CurseForge.
 - Fixed the gear score of items with crit or hit: Forever hands those out in rating points
   (14 for "1% crit"), and the score counted each point as 1%. A warrior helm with 1% crit showed
   as a big upgrade for a hunter. The snapshot now saves crit and hit per 1% too.
+- The gear score counts the enchant or armor kit on what you wear (stats, armor, attack and
+  spell power), read from the green line of its tooltip. A drop used to look better than it
+  was against enchanted gear. The snapshot saves it as `enchant`, and `tools/analyze.py`
+  counts it too.
 - `tools/analyze.py` checks bag upgrades with the weights typed in game with `/scout weights`
   before `config.STAT_WEIGHTS`, so the offline check and the tooltip agree and crit and hit
   count.

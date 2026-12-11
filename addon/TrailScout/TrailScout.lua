@@ -632,6 +632,82 @@ local function statValue(short, value)
   return type(percent) == "number" and percent or value
 end
 
+-- What an item's enchant or armor kit adds, as { sta = 3, armor = 24 }, or nil. GetItemStats
+-- leaves it out, so worn gear scored lower than it is and a drop looked better against it.
+-- The only place the game says it is the green tooltip line ("Enchanted: Stamina +3 and
+-- Armor +24"), read here against the client's own stat names. Crit, hit and weapon damage
+-- are left out: that line gives them in units the weights do not use.
+local ENCHANT_STATS
+function session.enchantStats(link)
+  if type(link) ~= "string" then return nil end
+  local enchant = tonumber(link:match("item:%d+:(%d+)"))
+  if not enchant or enchant == 0 or type(ENCHANTED_TOOLTIP_LINE) ~= "string" then return nil end
+  if not session.enchantCache or session.enchantCount > 300 then session.enchantCache, session.enchantCount = {}, 0 end
+  local cached = session.enchantCache[link]
+  if cached ~= nil then return cached or nil end
+
+  local magic = "[%^%$%(%)%.%[%]%*%+%-%?]"
+  local wanted = "^" .. ENCHANTED_TOOLTIP_LINE:gsub(magic, "%%%0"):gsub("%%s", "(.+)") .. "$"
+  local text, lines = nil, 0
+  local data = C_TooltipInfo and try(C_TooltipInfo.GetHyperlink, link)
+  if type(data) == "table" and type(data.lines) == "table" then
+    for i, line in ipairs(data.lines) do
+      lines = i
+      local left = type(line) == "table" and line.leftText
+      if not text and type(left) == "string" then text = left:match(wanted) end
+    end
+  else
+    if session.scanTip == nil then
+      session.scanTip = try(CreateFrame, "GameTooltip", "TrailScoutScanTooltip", nil, "GameTooltipTemplate") or false
+    end
+    local tip = session.scanTip
+    if tip and tip.SetHyperlink and tip.NumLines then
+      pcall(tip.SetOwner, tip, UIParent, "ANCHOR_NONE")
+      pcall(tip.ClearLines, tip)
+      pcall(tip.SetHyperlink, tip, link)
+      lines = session.num(try(tip.NumLines, tip)) or 0
+      for i = 2, math.min(lines, 30) do
+        local fs = _G["TrailScoutScanTooltipTextLeft" .. i]
+        local left = fs and fs.GetText and try(fs.GetText, fs)
+        if not text and type(left) == "string" then text = left:match(wanted) end
+      end
+    end
+  end
+  if lines < 2 then return nil end  -- tooltip not loaded yet: ask again next time
+
+  local found
+  if text then
+    if not ENCHANT_STATS then  -- longest name first: "Ranged Attack Power" before "Attack Power"
+      ENCHANT_STATS = {}
+      for global, short in pairs({ ITEM_MOD_AGILITY_SHORT = "agi", ITEM_MOD_STAMINA_SHORT = "sta",
+          ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_INTELLECT_SHORT = "int", ITEM_MOD_SPIRIT_SHORT = "spi",
+          RESISTANCE0_NAME = "armor", ITEM_MOD_ATTACK_POWER_SHORT = "ap", ITEM_MOD_RANGED_ATTACK_POWER_SHORT = "rap",
+          ITEM_MOD_SPELL_POWER_SHORT = "sp", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "heal" }) do
+        local label = _G[global]
+        if type(label) == "string" and label ~= "" then
+          ENCHANT_STATS[#ENCHANT_STATS + 1] = { short = short, size = #label, pattern = label:lower():gsub(magic, "%%%0") }
+        end
+      end
+      table.sort(ENCHANT_STATS, function(a, b) return a.size > b.size end)
+    end
+    text = text:lower()
+    for _, stat in ipairs(ENCHANT_STATS) do
+      for _, pattern in ipairs({ "%+(%d+)%s+" .. stat.pattern, stat.pattern .. "%s+%+(%d+)" }) do
+        local from, to, amount = text:find(pattern)
+        if from then
+          found = found or {}
+          found[stat.short] = (found[stat.short] or 0) + tonumber(amount)
+          text = text:sub(1, from - 1) .. " | " .. text:sub(to + 1)  -- a number counts once
+          break
+        end
+      end
+    end
+  end
+  session.enchantCache[link] = found or false
+  session.enchantCount = session.enchantCount + 1
+  return found
+end
+
 -- Full description of an item: quality, slot, level requirement, sell price and stats.
 -- Forever exposes these under C_Item; the old globals are kept as fallbacks.
 local function describeItem(link)
@@ -647,6 +723,7 @@ local function describeItem(link)
     d.stats = {}
     for k, v in pairs(stats) do d.stats[STAT_KEYS[k] or k] = statValue(STAT_KEYS[k], v) end
   end
+  d.enchant = session.enchantStats(link)
   -- What the game marks in red on its tooltip (an armor type not trained, another class).
   local red = session.cannotUse and session.cannotUse(link)
   if red then d.unusable = red end
@@ -842,6 +919,9 @@ local function scoreItem(link)
     elseif short and weights[short] then
       score = score + statValue(short, value) * weights[short]
     end
+  end
+  for short, value in pairs(session.enchantStats(link) or {}) do
+    score = score + value * (weights[short] or 0)
   end
   return score
 end
