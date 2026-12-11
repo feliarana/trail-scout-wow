@@ -220,8 +220,9 @@ classes except warriors get a warning when a supply they carry (soul shards, rea
   what the item's tooltip prints in red and marks such bag items `unusable` in the snapshot.
   Do not tell a player to equip or keep gear by its armor type and level alone (mail at 40
   has to be trained first, and Forever may not follow Classic there).
-- Offline, `analyze.py` checks bag upgrades with `config.STAT_WEIGHTS` when the class is
-  there, otherwise with the weights the addon saved in the snapshot. Its output names which.
+- Offline, `analyze.py` checks bag upgrades with the weights the player typed in game
+  (`/scout weights`), then with `config.STAT_WEIGHTS` when the class is there, then with the
+  class default the addon saved in the snapshot. Its output names which.
 
 ## Changing the repo
 

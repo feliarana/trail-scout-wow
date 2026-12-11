@@ -621,6 +621,17 @@ local STAT_KEYS = {
   ITEM_MOD_POWER_REGEN0_SHORT = "mp5",
 }
 
+-- Forever's GetItemStats gives crit and hit in rating points (14 for "1% crit"), while the
+-- weights are per 1%: the game converts them. Left as they are when it cannot.
+local RATING_KINDS = { crit = "CR_CRIT_MELEE", hit = "CR_HIT_MELEE",
+                       spellcrit = "CR_CRIT_SPELL", spellhit = "CR_HIT_SPELL" }
+local function statValue(short, value)
+  local kind = short and RATING_KINDS[short] and _G[RATING_KINDS[short]]
+  if not kind or type(GetCombatRatingBonusForCombatRatingValue) ~= "function" then return value end
+  local percent = try(GetCombatRatingBonusForCombatRatingValue, kind, value)
+  return type(percent) == "number" and percent or value
+end
+
 -- Full description of an item: quality, slot, level requirement, sell price and stats.
 -- Forever exposes these under C_Item; the old globals are kept as fallbacks.
 local function describeItem(link)
@@ -634,7 +645,7 @@ local function describeItem(link)
   local stats = try(getStats, link)
   if type(stats) == "table" then
     d.stats = {}
-    for k, v in pairs(stats) do d.stats[STAT_KEYS[k] or k] = v end
+    for k, v in pairs(stats) do d.stats[STAT_KEYS[k] or k] = statValue(STAT_KEYS[k], v) end
   end
   -- What the game marks in red on its tooltip (an armor type not trained, another class).
   local red = session.cannotUse and session.cannotUse(link)
@@ -829,7 +840,7 @@ local function scoreItem(link)
       local ranged = equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_RANGEDRIGHT" or equipLoc == "INVTYPE_THROWN"
       score = score + value * ((ranged and weights.rdps or weights.dps) or 0)
     elseif short and weights[short] then
-      score = score + value * weights[short]
+      score = score + statValue(short, value) * weights[short]
     end
   end
   return score

@@ -125,6 +125,24 @@ test("bag stacks are keyed by item string, so random suffixes stay separate", ()
   `);
 });
 
+test("crit and hit come from the client as rating points and are saved per 1%", () => {
+  withAddon(`
+    CR_CRIT_MELEE, CR_HIT_MELEE = 9, 6
+    function GetCombatRatingBonusForCombatRatingValue(kind, value)
+      return kind == CR_CRIT_MELEE and value / 14 or value / 10
+    end
+    local helm = STUB.item({ id = 9100, name = "Raging Berserker's Helm", equipLoc = "INVTYPE_HEAD", classID = 4,
+      subClassID = 3, stats = { ITEM_MOD_STRENGTH_SHORT = 13, ITEM_MOD_CRIT_RATING_SHORT = 14, ITEM_MOD_HIT_RATING_SHORT = 20 } })
+    STUB.bags[0] = { size = 16, [1] = { helm, 1 } }
+  `, LOGIN + `
+    login()
+    local helm
+    for _, item in ipairs(TrailScoutDB.bags) do if item.id == 9100 then helm = item end end
+    assert(helm and helm.stats.crit == 1, "14 crit rating is 1% crit, got " .. tostring(helm and helm.stats.crit))
+    assert(helm.stats.hit == 2 and helm.stats.str == 13)
+  `);
+});
+
 test("a death is logged once, with an unknown killer unless a hostile target is up", () => {
   withAddon(ONE_ITEM, LOGIN + `
     login()

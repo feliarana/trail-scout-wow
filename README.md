@@ -265,8 +265,9 @@ mains, alts and bank alts works. Install TrailScout and log in once with each ch
 - Some quest items are assembled from other items (pages of a manual into a chapter).
   QuestieDB does not record that, so the known cases live in `config.ITEM_PARTS`: the parts
   are kept instead of sold and reported with what is still missing. Items mailed to a bank alt show up under its mail until collected.
-- Stat weights for the bag-upgrade check are per class in `config.STAT_WEIGHTS` (hunter only
-  for now); `config.KEEP_ITEMS` is the list of items to never sell.
+- Stat weights for the bag-upgrade check are the ones you typed in game with `/scout weights`;
+  without those, `config.STAT_WEIGHTS` (hunter only for now), then the addon's class default.
+  `config.KEEP_ITEMS` is the list of items to never sell.
 - With RestedXP (RXPGuides) installed, `analyze.py` also prints RestedXP's own weights for
   Forever for your class and level bracket as a `/scout weights` line to type in game, and
   says whether the weights in use differ. They are read from your install, not shipped here.

@@ -37,6 +37,14 @@ class GearWeightsTest(unittest.TestCase):
         self.assertFalse(addon_keys)
         self.assertEqual(source, "config.STAT_WEIGHTS")
 
+    def test_weights_typed_in_game_win_over_config(self):
+        snap = {"weights": {"source": "yours", "values": {"agi": 2.57, "crit": 8.36}}}
+        with mock.patch.object(config, "STAT_WEIGHTS", {"HUNTER": {"agi": 2.33}}):
+            weights, addon_keys, source = analyze.gear_weights(snap, "HUNTER")
+        self.assertEqual(weights, {"agi": 2.57, "crit": 8.36})
+        self.assertTrue(addon_keys)
+        self.assertEqual(source, "addon, yours")
+
     def test_other_classes_use_the_weights_the_addon_saved(self):
         snap = {"weights": {"source": "class default", "role": "healer", "values": {"heal": 1}}}
         with mock.patch.object(config, "STAT_WEIGHTS", {"HUNTER": {"agi": 2.33}}):

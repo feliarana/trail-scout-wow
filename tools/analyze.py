@@ -84,16 +84,17 @@ def score(item, weights, addon_keys=False):
 def gear_weights(snap, cls):
     """Weights for the bag-upgrade check: (weights, addon_keys, where they come from).
 
-    config.STAT_WEIGHTS wins, since it is this player's own choice; otherwise the weights the
-    addon was using when it saved the snapshot (the character's own, or its class and role
-    default).
+    Weights the player typed in game with /scout weights ("yours" in the snapshot) win: they
+    are the ones the tooltip scores with, and they follow the level bracket. Then
+    config.STAT_WEIGHTS, then the class and role default the addon was using.
     """
-    own = config.STAT_WEIGHTS.get(cls)
-    if own:
-        return own, False, "config.STAT_WEIGHTS"
     saved = snap.get("weights") or {}
     values = saved.get("values")
-    if isinstance(values, dict) and values:
+    usable = isinstance(values, dict) and bool(values)
+    own = config.STAT_WEIGHTS.get(cls)
+    if own and not (usable and saved.get("source") == "yours"):
+        return own, False, "config.STAT_WEIGHTS"
+    if usable:
         source = saved.get("source") or "addon"
         if saved.get("role"):
             source += f": {saved['role']}"

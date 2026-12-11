@@ -3,6 +3,15 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## Unreleased
+
+- Fixed the gear score of items with crit or hit: Forever hands those out in rating points
+  (14 for "1% crit"), and the score counted each point as 1%. A warrior helm with 1% crit showed
+  as a big upgrade for a hunter. The snapshot now saves crit and hit per 1% too.
+- `tools/analyze.py` checks bag upgrades with the weights typed in game with `/scout weights`
+  before `config.STAT_WEIGHTS`, so the offline check and the tooltip agree and crit and hit
+  count.
+
 ## TrailScout 1.17.0
 
 - `/whereis` finds quest items: `/whereis <item name>` points at what an open quest's item
