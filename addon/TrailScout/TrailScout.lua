@@ -495,6 +495,18 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["%s cannot take %s yet: an earlier quest of the chain is missing."] =
     "%s todavía no puede tomar %s: le falta una misión anterior de la cadena."
   L["quest before it:"] = "misión anterior:"
+  L["Accept"] = "Aceptar"
+  L["Macro attack on/off"] = "Ataque de la macro sí/no"
+  L["Whether the Scout macro also starts attacking, or only targets and marks. Same as /scout macro attack and /scout macro noattack."] =
+    "Si la macro Scout también empieza a atacar, o solo apunta y marca. Igual que /scout macro attack y /scout macro noattack."
+  L["The Scout macro now starts attacking."] = "La macro Scout ahora empieza a atacar."
+  L["The Scout macro only targets and marks now."] = "La macro Scout ahora solo apunta y marca."
+  L["Stop the macro"] = "Detener la macro"
+  L["Stops updating the Scout macro; Write the macro turns it back on. Same as /scout macro off."] =
+    "Deja de actualizar la macro Scout; Escribir la macro la vuelve a activar. Igual que /scout macro off."
+  L["Nearest quest item"] = "Objeto de misión más cercano"
+  L["Points at the nearest thing an open quest asks you to pick up: the chest, plant or mob it comes from. Same as /whereis quest."] =
+    "Apunta a lo más cercano que una misión abierta te pide recoger: el cofre, la planta o el enemigo del que sale. Igual que /whereis quest."
   L["%s tried to share %s with you, but an earlier quest is missing; Questie does not know that quest, so the chain cannot be shown."] =
     "%s intentó compartir %s contigo, pero falta una misión anterior; Questie no conoce esa misión, así que no se puede mostrar la cadena."
   L["the chain begins at:"] = "la cadena empieza en:"
@@ -3343,6 +3355,11 @@ if EventRegistry and EventRegistry.RegisterCallback then
         session.copyAddonLoad()
         return
       end
+      -- "[Accept]" on a route a party member shared; the function is set further down.
+      if type(value) == "string" and value:find("addon:TrailScout:accept", 1, true) and session.acceptShared then
+        session.acceptShared()
+        return
+      end
     end
   end, "TrailScout")
 end
@@ -4692,7 +4709,8 @@ function share.onMessage(text, channel, sender)
     if incoming.got == incoming.count then
       session.shareIn[who] = nil
       session.sharedRoute = { title = incoming.title, points = incoming.points, from = who }
-      say(string.format(T("%s shared a route: %s (%d stops). Type /scout share accept to follow it."), who, incoming.title, incoming.count))
+      say(string.format(T("%s shared a route: %s (%d stops). Type /scout share accept to follow it."), who, incoming.title, incoming.count)
+          .. " |cff71d5ff|Haddon:TrailScout:accept|h[" .. T("Accept") .. "]|h|r")
     end
   end
 end
@@ -4711,6 +4729,8 @@ function share.accept()
   say(string.format(T("route from %s loaded: %s (%d stops)."), shared.from, route.title, #route.points))
   routeStart(1, true)
 end
+
+session.acceptShared = function() pcall(share.accept) end
 
 function share.command(arg)
   if arg == "accept" or arg == "aceptar" then
@@ -6522,6 +6542,9 @@ local function buildOptions()
   frame.findMap:SetPoint("LEFT", frame.find, "RIGHT", 6, 0)
   frame.findClear = button(start, T("Clear arrow"), 110, function() where("off") end)
   frame.findClear:SetPoint("LEFT", frame.findMap, "RIGHT", 6, 0)
+  frame.findQuest = tip(button(start, T("Nearest quest item"), 190, function() where("quest") end),
+    T("Points at the nearest thing an open quest asks you to pick up: the chest, plant or mob it comes from. Same as /whereis quest."))
+  frame.findQuest:SetPoint("TOPRIGHT", start, "TOPLEFT", 560, -268)
   frame.findHelp = start:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   frame.findHelp:SetPoint("TOPLEFT", 0, -326)
   frame.findHelp:SetWidth(560)
@@ -6718,6 +6741,14 @@ local function buildOptions()
         function() macro.command("") end },
       { T("Macro targets"), T("Opens a window to choose what the Scout macro targets: add mobs of your own by name or by targeting them, and untick the quest mobs you do not want. Same as /scout macro targets."),
         function() macro.dialog(frame, showTool) end },
+      { T("Macro attack on/off"), T("Whether the Scout macro also starts attacking, or only targets and marks. Same as /scout macro attack and /scout macro noattack."),
+        function()
+          local on = not setting("macroAttack")
+          macro.command(on and "attack" or "noattack")
+          say(on and T("The Scout macro now starts attacking.") or T("The Scout macro only targets and marks now."))
+        end },
+      { T("Stop the macro"), T("Stops updating the Scout macro; Write the macro turns it back on. Same as /scout macro off."),
+        function() macro.command("off") end },
     } },
   }
   -- Laid out from the list: three buttons to a row beside the group's name, a group with

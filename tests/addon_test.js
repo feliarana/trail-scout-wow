@@ -1777,6 +1777,13 @@ test("Start page: the search box finds things without typing a command", () => {
     frame.findBox.text = "   "
     STUB.click(frame.find)
     assert(#STUB.chat == 0, "an empty search does nothing")
+    -- The nearest quest item has its own button: the same as /whereis quest.
+    assert(frame.findQuest.text == "Nearest quest item" and frame.findQuest.tip:find("/whereis quest", 1, true))
+    STUB.click(frame.findQuest)
+    local fromButton = table.concat(STUB.chat, " | ")
+    STUB.clearChat()
+    SlashCmdList.TRAILSCOUTWHERE("quest")
+    assert(#fromButton > 0 and fromButton == table.concat(STUB.chat, " | "), "button and command differ: " .. fromButton)
   `);
   withAddon(ONE_ITEM, LOGIN + `
     login()
@@ -2684,10 +2691,18 @@ test("Tools page: every button answers in a box that can be selected and copied"
       byText[b.text] = b
       assert(type(b.tip) == "string" and #b.tip > 20, "every button says what it does: " .. tostring(b.text))
     end
-    assert(#frame.toolButtons == 9, "buttons: " .. #frame.toolButtons)
-    -- Laid out from the list: the four addon tools wrap onto a second row, the result box
-    -- starts under the last row, and no two buttons share a place.
-    assert(frame.toolRows == 5, "rows: " .. tostring(frame.toolRows))
+    assert(#frame.toolButtons == 11, "buttons: " .. #frame.toolButtons)
+    -- Laid out from the list: the four addon tools and the four macro tools each wrap onto a
+    -- second row, the result box starts under the last row, and no two buttons share a place.
+    assert(frame.toolRows == 6, "rows: " .. tostring(frame.toolRows))
+    -- The macro's attack and its automatic update have a button each, like their commands.
+    assert(byText["Macro attack on/off"] and byText["Stop the macro"], "no macro switches")
+    STUB.click(byText["Macro attack on/off"])
+    assert(TrailScoutHistory.settings.macroAttack == false, "attack not switched off")
+    STUB.click(byText["Macro attack on/off"])
+    assert(TrailScoutHistory.settings.macroAttack == true, "attack not switched back on")
+    STUB.click(byText["Stop the macro"])
+    assert(TrailScoutHistory.settings.macroAuto == false, "the macro was not stopped")
     local places = {}
     for _, b in ipairs(frame.toolButtons) do
       local _, bx, by = b:GetPoint()  -- SetPoint(point, x, y): the stub keeps x and y next
@@ -2699,7 +2714,7 @@ test("Tools page: every button answers in a box that can be selected and copied"
     local _, ex, ey = byText["Addon errors"]:GetPoint()
     assert(ex == 118 and ey == -60, "the fourth addon tool starts the next row: " .. ex .. "," .. ey)
     local _, _, selectY = frame.toolsSelect:GetPoint()
-    assert(selectY == -158, "the result controls sit under the last row: " .. selectY)
+    assert(selectY == -188, "the result controls sit under the last row: " .. selectY)
     STUB.click(byText["Addon errors"])
     assert(box.text == "no addon errors this session.", box.text)
     STUB.click(byText["Last addon report"])
@@ -3067,8 +3082,9 @@ test("/scout share accept: a route a party member sent is offered when whole, th
     from("Porla-Realm", "R2\\tid1\\t1\\t1424\\t61\\t20\\tpoi\\t1. Tarren Mill")
     assert(STUB.said("Porla shared a route: Dalaran loop (2 stops). Type /scout share accept"), table.concat(STUB.chat, " | "))
     assert(TrailScoutHistory.importedRoute == nil, "the route was loaded without asking")
+    assert(STUB.said("|Haddon:TrailScout:accept|h[Accept]|h"), "no link to accept the route")
 
-    slash("share accept")
+    STUB.clickLink("addon:TrailScout:accept")
     local route = TrailScoutHistory.importedRoute
     assert(route.title == "Dalaran loop" and route.sharedBy == "Porla" and #route.points == 2)
     assert(route.points[2].m == 1416 and route.points[2].x == 19.2 and route.points[2].kind == "turnin")

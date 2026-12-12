@@ -5,6 +5,10 @@ is uploaded to CurseForge.
 
 ## TrailScout 1.18.0
 
+- Three commands got a place in the window: a route a party member shares now comes with an
+  `[Accept]` link in chat, the Tools page has buttons to switch the Scout macro's attack on or
+  off and to stop the macro, and the Start page has a "Nearest quest item" button
+  (`/whereis quest`).
 - Hunters: a melee weapon is no longer rated by its damage. The class default and the line
   `tools/rxp_weights.py` prints now set `dps=0`, so a plain dagger with more damage is not
   shown as an upgrade over one with agility. A hunter who typed weights before keeps the old
