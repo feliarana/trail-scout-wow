@@ -798,7 +798,9 @@ end
 -- Weights per class token and role; the first role of a class is its default, the others
 -- are picked with "/scout weights <role>" or the buttons on the Settings page. `dps` is
 -- melee weapon DPS, `rdps` ranged weapon DPS (bows, guns, wands), crit and hit are per 1%.
--- The hunter set is RestedXP's for levels 20-29. Every other set is TrailScout's own
+-- The hunter set is RestedXP's for levels 20-29, with melee weapon damage at zero: a hunter's
+-- melee weapon is there for its stats, and any weight on its damage rates a plain dagger
+-- above one with agility. Every other set is TrailScout's own
 -- estimate for leveling, worked out from Classic's rules (2 attack power per strength for
 -- warriors, paladins, shamans and druids, 1 per agility for rogues and cats, Spirit Tap for
 -- priests, Life Tap for warlocks...). They are a starting point, not verified on Forever:
@@ -816,7 +818,7 @@ local CLASS_ROLES = {
   },
   HUNTER = {
     { key = "ranged", weights = { agi = 2.33, spi = 1.12, sta = 0.75, int = 0.55, str = 0.20, armor = 0.035,
-                                  ap = 0.8, rap = 0.8, crit = 10, hit = 10, dps = 3, rdps = 14 } },
+                                  ap = 0.8, rap = 0.8, crit = 10, hit = 10, dps = 0, rdps = 14 } },
   },
   ROGUE = {
     { key = "melee", weights = { agi = 2, str = 1, sta = 0.7, ap = 1, crit = 16, hit = 16, armor = 0.02, dps = 13 } },

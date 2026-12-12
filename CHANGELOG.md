@@ -5,6 +5,10 @@ is uploaded to CurseForge.
 
 ## Unreleased
 
+- Hunters: a melee weapon is no longer rated by its damage. The class default and the line
+  `tools/rxp_weights.py` prints now set `dps=0`, so a plain dagger with more damage is not
+  shown as an upgrade over one with agility. A hunter who typed weights before keeps the old
+  `dps=3` until they type the new line; `tools/analyze.py` says so.
 - A quest shared with you that fails for a missing earlier quest now tells you the chain even
   when the sharer does not run TrailScout: the addon reads the game's own message ("Porla
   couldn't share ..."), finds the quest by its title and prints how many earlier quests are

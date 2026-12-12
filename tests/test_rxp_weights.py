@@ -60,9 +60,9 @@ class RxpWeightsTest(unittest.TestCase):
     def test_the_set_of_the_class_and_level_bracket_is_found(self):
         found = rxp_weights.sets_for("HUNTER", 39, self.path)
         self.assertEqual([s["spec"] for s in found], ["Beast Mastery/Marksmanship"])
-        # Zero weights are dropped, and a hunter's melee weapon damage is left to the addon.
+        # Zero weights are dropped, and a hunter's melee weapon damage is set to zero.
         self.assertEqual(found[0]["weights"],
-                         {"agi": 2.62, "spi": 1.25, "rdps": 14.0, "hit": 6.22, "armor": 0.03})
+                         {"agi": 2.62, "spi": 1.25, "rdps": 14.0, "hit": 6.22, "armor": 0.03, "dps": 0})
         self.assertEqual([s["spec"] for s in rxp_weights.sets_for("HUNTER", 40, self.path)], ["Survival"])
         self.assertEqual(rxp_weights.sets_for("MAGE", 39, self.path), [])
         self.assertEqual(rxp_weights.sets_for("PRIEST", 35, self.path)[0]["weights"],
@@ -72,11 +72,14 @@ class RxpWeightsTest(unittest.TestCase):
         snap = {"class": "HUNTER", "level": 39, "weights": {"values": {"agi": 2.33, "spi": 1.12, "rdps": 14}}}
         lines = rxp_weights.lines_for(snap, self.path)
         self.assertIn("Hunter 30-39", lines[0])
-        self.assertIn("(differs from the weights in use): /scout weights rdps=14 agi=2.62 spi=1.25 hit=6.22 armor=0.03",
+        self.assertIn("(differs from the weights in use): /scout weights rdps=14 dps=0 agi=2.62 spi=1.25 hit=6.22 armor=0.03",
                       lines[1])
         self.assertTrue(any("level 40" in line for line in lines), "the bracket ends at this level")
         snap["weights"]["values"] = {"agi": 2.62, "spi": 1.25, "rdps": 14, "hit": 6.22, "armor": 0.03}
         self.assertIn("(in use)", rxp_weights.lines_for(snap, self.path)[1])
+        # A melee weight left over from the old class default makes the line worth typing again.
+        snap["weights"]["values"]["dps"] = 3
+        self.assertIn("(differs from the weights in use)", rxp_weights.lines_for(snap, self.path)[1])
 
     def test_no_file_no_lines(self):
         self.assertEqual(rxp_weights.lines_for({"class": "HUNTER", "level": 39}, Path(self.dir.name) / "none.lua"), [])

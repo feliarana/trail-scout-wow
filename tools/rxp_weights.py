@@ -57,9 +57,10 @@ def load(path=None):
             if value > 0:
                 weights[short] = round(value, 2)
         # RestedXP gives a hunter's melee weapon the weight of the ranged one. In melee slots a
-        # hunter wants the stats, not the damage: leave that number to the addon's own.
+        # hunter wants the stats, not the damage: the line sets it to zero, so a plain dagger
+        # with more damage is never rated above one with agility.
         if fields.get("Class", "").strip('"').upper() == "HUNTER":
-            weights.pop("dps", None)
+            weights["dps"] = 0
         sets.append({"title": fields.get("Title", "").strip('"'),
                      "cls": fields.get("Class", "").strip('"').upper().replace(" ", ""),
                      "spec": fields.get("Spec", "").strip('"'),
@@ -99,7 +100,7 @@ def lines_for(snap, path=None):
         state = "differs from the weights in use" if differs(current, s["weights"]) else "in use"
         lines.append(f"  {s['spec']} ({state}): {slash_line(s['weights'])}")
     if str(snap.get("class") or "").upper() == "HUNTER":
-        lines.append("  melee weapon damage (dps) is left out: RestedXP weighs it like the ranged "
+        lines.append("  melee weapon damage (dps) is set to 0: RestedXP weighs it like the ranged "
                      "weapon, and a hunter's melee weapon is there for its stats")
     high = found[0]["max"]
     if (snap.get("level") or 0) >= high:
