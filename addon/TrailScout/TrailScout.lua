@@ -376,6 +376,67 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Next stop"] = "Siguiente parada"
   L["Previous stop"] = "Parada anterior"
   L["View route"] = "Ver ruta"
+  L["Quests"] = "Misiones"
+  L["Copy for an AI"] = "Copiar para una IA"
+  L["Opens the world map on the zone where this quest starts, and points the arrow at it."] =
+    "Abre el mapa grande en la zona donde empieza esta misión y apunta la flecha hacia ahí."
+  L["Tick the quests you are interested in, then press this: a box opens with your character's summary and those quests, to paste into an AI chat and get a route back."] =
+    "Marca las misiones que te interesan y presiona esto: se abre una caja con el resumen de tu personaje y esas misiones, para pegar en un chat de IA y que te devuelva una ruta."
+  L["Green tick: the game knows the quest. Red cross: it does not, the quest may be gone. Tick the ones you want and press Copy for an AI."] =
+    "Tilde verde: el juego conoce la misión. Cruz roja: no la conoce, puede que ya no exista. Marca las que quieras y presiona Copiar para una IA."
+  L["The game does not know this quest: it is in the quest database, but it may be gone from Forever."] =
+    "El juego no conoce esta misión: está en la base de datos de misiones, pero puede que ya no exista en Forever."
+  L["The game knows this quest."] = "El juego conoce esta misión."
+  L["From the quest database only: the game has not confirmed it yet."] =
+    "Solo de la base de datos de misiones: el juego todavía no la confirmó."
+  L["level %d (from %d)"] = "nivel %d (desde el %d)"
+  L["starts at %s, map %d %.1f %.1f (%s)"] = "empieza en %s, mapa %d %.1f %.1f (%s)"
+  L["start place unknown"] = "no se sabe dónde empieza"
+  L["reward better than my gear: %s (+%.1f)"] = "recompensa mejor que mi equipo: %s (+%.1f)"
+  L["no reward better than my gear"] = "ninguna recompensa mejor que mi equipo"
+  L["rewards unknown"] = "recompensas desconocidas"
+  L["the game does not know this quest, it may be gone"] = "el juego no conoce esta misión, puede que ya no exista"
+  L["the game knows this quest"] = "el juego conoce esta misión"
+  L["from the quest database only, not confirmed by the game"] = "solo de la base de datos de misiones, sin confirmar por el juego"
+  L["I want to pick up and do the quests listed below, which I do not have yet. Tell me which are worth the trip and in what order, fitting them in with the quests already in my log, and say which ones need a group. Explain it briefly, then end with ONE line I can paste into the game, in this exact form: TSR1; route name; at 1424 63.8 35.6 Pick up Quest name; q123; t123. at = a place by its map number and coordinates (use the ones given for each quest to pick it up), q123 = go do quest 123, t123 = turn it in."] =
+    "Quiero tomar y hacer las misiones de la lista de abajo, que todavía no tengo. Dime cuáles valen el viaje y en qué orden, combinándolas con las misiones que ya están en mi registro, y cuáles necesitan grupo. Explícalo en pocas palabras y termina con UNA línea que pueda pegar en el juego, exactamente con esta forma: TSR1; nombre de la ruta; at 1424 63.8 35.6 Tomar Nombre de la misión; q123; t123. at = un lugar por su número de mapa y coordenadas (usa los que se dan para tomar cada misión), q123 = ir a hacer la misión 123, t123 = entregarla."
+  L["Q"] = "M"
+  L["Quests you can pick up now"] = "Misiones que puedes tomar ahora"
+  L["Every quest you could pick up now, anywhere: by XP, by reward, solo or group."] =
+    "Todas las misiones que podrías tomar ahora, en cualquier zona: por XP, por recompensa, solo o en grupo."
+  L["Order by"] = "Ordenar por"
+  L["XP"] = "XP"
+  L["Reward"] = "Recompensa"
+  L["Zone"] = "Zona"
+  L["Refresh"] = "Actualizar"
+  L["Solo"] = "Solo"
+  L["Group (elite)"] = "Grupo (élite)"
+  L["Dungeon"] = "Calabozo"
+  L["Raid"] = "Banda"
+  L["Rewards"] = "Recompensas"
+  L["Most experience first, at your level. Same as /scout quests xp."] =
+    "Primero las que dan más experiencia a tu nivel. Igual que /scout quests xp."
+  L["The quests whose reward improves your gear most first, by your stat weights. Same as /scout quests items."] =
+    "Primero las misiones cuya recompensa mejora más tu equipo, según tus pesos de estadísticas. Igual que /scout quests items."
+  L["Grouped by the zone where each quest starts, to plan a trip. Same as /scout quests zone."] =
+    "Agrupadas por la zona donde empieza cada misión, para planear un viaje. Igual que /scout quests zone."
+  L["Surveys the quests again: after turning quests in, levelling up or learning a profession."] =
+    "Vuelve a revisar las misiones: después de entregar misiones, subir de nivel o aprender una profesión."
+  L["Quests with no elite, dungeon or raid in them."] = "Misiones sin élites, calabozos ni bandas."
+  L["Quests the game marks as group quests, and quests that ask for an elite."] =
+    "Misiones que el juego marca como de grupo, y misiones que piden un élite."
+  L["Quests done inside a dungeon or a raid."] = "Misiones que se hacen dentro de un calabozo o una banda."
+  L["Level %d, from level %d. %s."] = "Nivel %d, desde el nivel %d. %s."
+  L["Where it starts is not in the database: an item or an event starts it."] =
+    "Dónde empieza no está en la base de datos: la inicia un objeto o un evento."
+  L["The game has not said what this quest rewards."] = "El juego todavía no dijo qué recompensa da esta misión."
+  L["Click: arrow to where it starts"] = "Clic: flecha hacia donde empieza"
+  L["This list needs the addon Questie: it knows which quests are open to you."] =
+    "Esta lista necesita el addon Questie: es el que sabe qué misiones tienes disponibles."
+  L["%d quests you can pick up now: %d solo, %d group, %d dungeon. Showing %d. Reward: + is the gain over what you wear, - nothing better, ? the game has not said yet."] =
+    "%d misiones que puedes tomar ahora: %d solo, %d de grupo, %d de calabozo. Se muestran %d. Recompensa: + es la mejora sobre lo que llevas, - nada mejor, ? el juego todavía no lo dijo."
+  L["/scout quests [xp|items|zone] [solo|group|dungeon|all]: every quest you could pick up now, anywhere in the world, ordered by XP, by how much its reward improves your gear or by zone, with solo, group and dungeon quests told apart. Needs Questie."] =
+    "/scout quests [xp|items|zone] [solo|group|dungeon|all]: todas las misiones que podrías tomar ahora, en cualquier parte del mundo, ordenadas por XP, por cuánto mejora tu equipo su recompensa o por zona, distinguiendo las de solo, de grupo y de calabozo. Necesita Questie."
   L["Restart route"] = "Reiniciar ruta"
   L["Stop on map"] = "Parada en el mapa"
   L["Route buttons under the floating button"] = "Botones de ruta debajo del botón flotante"
@@ -434,6 +495,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["%s cannot take %s yet: an earlier quest of the chain is missing."] =
     "%s todavía no puede tomar %s: le falta una misión anterior de la cadena."
   L["quest before it:"] = "misión anterior:"
+  L["%s tried to share %s with you, but an earlier quest is missing; Questie does not know that quest, so the chain cannot be shown."] =
+    "%s intentó compartir %s contigo, pero falta una misión anterior; Questie no conoce esa misión, así que no se puede mostrar la cadena."
   L["the chain begins at:"] = "la cadena empieza en:"
   L["%s (%d) - starts from the item %s"] = "%s (%d) - empieza con el objeto %s"
   L["%s (%d): already in your log, finish it"] = "%s (%d): ya está en tu registro, termínala"
@@ -2735,6 +2798,7 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("QUEST_DETAIL")
 frame:RegisterEvent("QUEST_COMPLETE")
 pcall(frame.RegisterEvent, frame, "QUEST_ACCEPTED")
+pcall(frame.RegisterEvent, frame, "QUEST_DATA_LOAD_RESULT")
 pcall(frame.RegisterEvent, frame, "QUEST_LOG_UPDATE")
 pcall(frame.RegisterEvent, frame, "PLAYER_TARGET_CHANGED")
 pcall(frame.RegisterEvent, frame, "CHAT_MSG_ADDON")
@@ -2861,6 +2925,8 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
     if link and hasWeights() and setting("lootAdvice") then adviseItem(link) end
   elseif event == "QUEST_ACCEPTED" then
     pcall(onQuestAccepted, arg1, arg2)
+  elseif event == "QUEST_DATA_LOAD_RESULT" then
+    if session.survey then session.survey.loaded(arg1, arg2) end
   elseif event == "QUEST_DETAIL" then
     captureQuestWindow("offered")
   elseif event == "QUEST_COMPLETE" then
@@ -4788,10 +4854,107 @@ function share.startLines(starts)
   return lines
 end
 
+-- The same failure on the side of the member the quest was shared with: the game names the
+-- sharer and the quest ('Porla couldn't share "Quest" with you...'). The client's own string
+-- first, whatever the order of its two placeholders, then the Spanish text seen in game.
+share.RECIPIENT_STRINGS = { "ERR_QUEST_PUSH_PREREQUISITE_TO_RECIPIENT_S" }
+function share.recipientMatch(text)
+  for _, key in ipairs(share.RECIPIENT_STRINGS) do
+    local template = _G[key]
+    if type(template) == "string" then
+      local order = {}
+      local pattern = template:gsub("[%%%^%$%(%)%.%[%]%*%+%-%?]", "%%%0")
+      pattern = pattern:gsub("%%%%(%d?)%%?%$?s", function(n)
+        order[#order + 1] = tonumber(n) or (#order + 1)
+        return "(.-)"
+      end)
+      if #order == 2 then
+        local a, b = text:match("^" .. pattern .. "$")
+        if a then
+          if order[1] == 2 then a, b = b, a end
+          return a, b
+        end
+      end
+    end
+  end
+  return text:match("^(.-) no pudo compartir la misi\195\179n (.-)%. Primero debes completar")
+end
+
+-- Quests with this title, as the client names them. Several quests can share one.
+function share.questsByTitle(title)
+  local db = questieModule("QuestieDB")
+  local out = {}
+  if not (db and db.QuestPointers and db.QueryQuestSingle) then return out end
+  local want = fold(title)
+  for id in pairs(db.QuestPointers) do
+    local name = try(db.QueryQuestSingle, id, "name")
+    if type(name) == "string" and fold(name) == want then out[#out + 1] = id end
+  end
+  table.sort(out)
+  return out
+end
+
+-- True when the missing chain of this quest was printed a moment ago: the system message can
+-- come on two events, and a sharer with TrailScout asks about the same quest right after.
+function share.told(questID)
+  local last = session.prereqTold
+  local again = last and last.id == questID and GetTime() - last.at <= share.PUSH_WINDOW
+  session.prereqTold = { id = questID, at = GetTime() }
+  return again and true or false
+end
+
+-- What this character is missing for a quest someone tried to share with them.
+function share.tellMissing(sharer, questID, starts, missing)
+  local db = questieModule("QuestieDB")
+  local title = questTitle(db, questID)
+  local lines = share.startLines(starts)
+  if #lines == 0 then
+    say(string.format(T("%s tried to share %s with you; Questie finds no missing earlier quest (another requirement may block it)."), sharer, title))
+    return lines
+  end
+  say(string.format(T("%s tried to share %s with you. Earlier quests missing: %d. Start with:"), sharer, title, missing))
+  for _, line in ipairs(lines) do say("  " .. line) end
+  -- A longer chain: also name the quest right before the shared one.
+  local group = db and try(db.QueryQuestSingle, questID, "preQuestGroup")
+  local single = db and try(db.QueryQuestSingle, questID, "preQuestSingle")
+  local direct = (type(group) == "table" and group[1]) or (type(single) == "table" and single[1])
+  if direct and missing > 1 and starts[1] and starts[1].id ~= direct then
+    say("  " .. T("quest before it:") .. " " .. share.startLine(direct))
+  end
+  return lines
+end
+
+function share.onRecipient(sharer, title)
+  sharer = sharer:match("^%s*(.-)%s*$")
+  -- The title comes in quotes of one kind or another.
+  title = title:gsub("^[%s\"']+", ""):gsub("[%s\"']+$", "")
+  title = title:gsub("^\226\128[\156\157]", ""):gsub("\226\128[\156\157]$", "")
+  title = title:gsub("^\194[\171\187]", ""):gsub("\194[\171\187]$", "")
+  local done = {}
+  for _, id in ipairs(getCompletedQuests()) do done[id] = true end
+  local best, bestStarts, bestMissing
+  for _, id in ipairs(share.questsByTitle(title)) do
+    if not done[id] then
+      local starts, missing = share.missingPrereqs(id)
+      if starts and (not best or (#starts > 0 and #bestStarts == 0)) then
+        best, bestStarts, bestMissing = id, starts, missing
+      end
+    end
+  end
+  if not best then
+    say(string.format(T("%s tried to share %s with you, but an earlier quest is missing; Questie does not know that quest, so the chain cannot be shown."), sharer, title))
+    return
+  end
+  if share.told(best) then return end
+  share.tellMissing(sharer, best, bestStarts, bestMissing)
+end
+
 -- A system message on the sharer's side.
 function share.onSystem(text)
   text = plainText(text)  -- chat text can be restricted ("secret") on this client
   if not text then return end
+  local sharer, sharedTitle = share.recipientMatch(text)
+  if sharer and sharedTitle then return share.onRecipient(sharer, sharedTitle) end
   if session.pushed and GetTime() - session.pushed.at <= share.PUSH_WINDOW then share.log({ system = text }) end
   local who
   for _, pattern in ipairs(share.prereqPatterns()) do
@@ -4830,13 +4993,9 @@ function share.onPrereqAsk(fields, sender, channel)
   local starts, missing = share.missingPrereqs(questID)
   if not starts then return end
   local title = questTitle(questieModule("QuestieDB"), questID)
-  local lines = share.startLines(starts)
-  if #lines == 0 then
-    say(string.format(T("%s tried to share %s with you; Questie finds no missing earlier quest (another requirement may block it)."), sender, title))
-    return
-  end
-  say(string.format(T("%s tried to share %s with you. Earlier quests missing: %d. Start with:"), sender, title, missing))
-  for _, line in ipairs(lines) do say("  " .. line) end
+  -- The game's own message may have been answered already; the sharer still gets the reply.
+  local lines = share.told(questID) and share.startLines(starts) or share.tellMissing(sender, questID, starts, missing)
+  if #lines == 0 then return end
   local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
   if send then
     local reply = string.format(T("%s: %d earlier quests missing for %s. Starts with %s"), me, missing, title, lines[1])
@@ -5714,6 +5873,7 @@ local HELP_LINES = {
   "/scout abilities: lists what you have learned, each ability with its highest rank, and your skills with their level.",
   "/scout alerts [on|off]: warnings for bags, durability, talent points, and ammo and pet for hunters.",
   "/scout route [next|<n>|list|map <n>|path on/off|clear]: walk the loaded route, one TomTom waypoint per stop; list prints every stop, map <n> opens the world map on one and path chooses whether Shortest Path Forever shows the way. /scout import <TSR1 line>: load the route an AI chat gave you.",
+  "/scout quests [xp|items|zone] [solo|group|dungeon|all]: every quest you could pick up now, anywhere in the world, ordered by XP, by how much its reward improves your gear or by zone, with solo, group and dungeon quests told apart. Needs Questie.",
   "/scout share: sends the loaded route to your group; members with TrailScout take it with /scout share accept, everyone else sees the current stop in party chat.",
   "/scout ready: says in party chat what you are short of before a dungeon (gear, bags, supplies, drinks); members with TrailScout answer with theirs.",
   "/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it. /scout macro add <name> puts a mob of your choice in it (your target when no name is given); /scout macro targets opens a window for the list.",
@@ -5787,6 +5947,304 @@ welcome = function()
   if h.welcomed then return end
   h.welcomed = true
   say(T("loaded. Type /scout help to see what it does."))
+end
+
+----------------------------------------------------------------------------------------
+-- "/scout quests": every quest this character could pick up right now, anywhere in the
+-- world, to choose what is worth the trip. Questie knows which quests are open (chains,
+-- class, reputation, profession) and what they pay in XP at this level; the game says which
+-- ones are group, dungeon or raid quests and, for the quests it holds data for, what they
+-- reward. A reward is scored like any other item, against what is worn.
+----------------------------------------------------------------------------------------
+
+do  -- one scope: the file is close to Lua's limit of 200 top-level locals
+local survey = { sort = "xp", show = { solo = true, group = true, dungeon = true },
+                 ROWS = 200,   -- quests listed at most, and asked of the game per survey
+                 requested = {}, missing = {}, picked = {} }
+session.survey = survey
+
+-- Questie's quest tags (QuestieDB.questTagIds) by what the quest takes.
+local TAG_KINDS = { [1] = "group", [81] = "dungeon", [85] = "dungeon", [62] = "raid", [88] = "raid", [89] = "raid", [41] = "pvp" }
+survey.KINDS = { solo = "Solo", group = "Group", dungeon = "Dungeon", raid = "Raid" }
+survey.SORTS = { "xp", "items", "zone" }
+
+-- True when an objective can only be met on elite mobs: an elite to kill, or an item that
+-- nothing but elites drop. Many quests like that carry no group tag.
+local function needsElite(db, questID)
+  for _, group in ipairs(questTargets(db, questID)) do
+    local elites, others = 0, 0
+    for _, entry in ipairs(group) do
+      local rank = entry.kind == "npc" and db.QueryNPCSingle and try(db.QueryNPCSingle, entry.id, "rank")
+      if type(rank) == "number" and rank >= 1 and rank <= 3 then elites = elites + 1 else others = others + 1 end
+    end
+    if elites > 0 and others == 0 then return true end
+  end
+  return false
+end
+
+-- "solo", "group", "dungeon", "raid" or "pvp".
+function survey.kind(db, questID)
+  local tag = db.GetQuestTagInfo and try(db.GetQuestTagInfo, questID)
+  if TAG_KINDS[tag] then return TAG_KINDS[tag] end
+  local zone = try(db.QueryQuestSingle, questID, "zoneOrSort")
+  local zoneDB = questieModule("ZoneDB")
+  if type(zone) == "number" and zone > 0 and zoneDB and try(zoneDB.IsDungeonZone, zone) then return "dungeon" end
+  return needsElite(db, questID) and "group" or "solo"
+end
+
+-- Asks the game about a quest, once. The quest list comes from Questie's database, which
+-- can be behind Forever; the server's own answer is the check on it.
+function survey.ask(questID)
+  if survey.requested[questID] or not (C_QuestLog and C_QuestLog.RequestLoadQuestByID) then return end
+  survey.requested[questID] = true
+  try(C_QuestLog.RequestLoadQuestByID, questID)
+end
+
+-- QUEST_DATA_LOAD_RESULT: the server answered. A failure means it has no such quest.
+function survey.loaded(questID, success)
+  if type(questID) ~= "number" or not survey.requested[questID] then return end
+  survey.missing[questID] = (success == false) or nil
+  for _, e in ipairs(survey.list or {}) do
+    if e.id == questID then e.missing = survey.missing[questID] end
+  end
+end
+
+-- True once the game itself has this quest: its title came from the server or the cache.
+function survey.confirmed(questID)
+  if not C_QuestLog then return false end
+  local title = try(C_QuestLog.GetTitleForQuestID, questID)
+  if type(title) ~= "string" then title = try(C_QuestLog.GetQuestInfo, questID) end
+  return type(title) == "string" and title ~= ""
+end
+
+-- The reward items the game holds for a quest, choices first: { { id =, name = }, ... }.
+-- Empty when the client has not been told yet, nil on a client that cannot be asked about a
+-- quest outside the log (there the same calls answer for the quest selected in the log).
+function survey.rewards(questID)
+  if not (C_QuestLog and C_QuestLog.RequestLoadQuestByID and GetNumQuestLogChoices and GetQuestLogChoiceInfo) then return nil end
+  local items = {}
+  for _, source in ipairs({ { GetNumQuestLogChoices, GetQuestLogChoiceInfo }, { GetNumQuestLogRewards, GetQuestLogRewardInfo } }) do
+    local count = try(source[1], questID)
+    for i = 1, type(count) == "number" and count or 0 do
+      local name, _, _, _, _, itemID = try(source[2], i, questID)
+      if type(itemID) == "number" or type(name) == "string" then
+        items[#items + 1] = { id = type(itemID) == "number" and itemID or nil, name = type(name) == "string" and name or nil }
+      end
+    end
+  end
+  return items
+end
+
+-- The reward that improves the character most: { delta =, name = }, or nil when none does.
+-- Second result: true while an item is not in the client's cache yet.
+function survey.bestReward(items)
+  local best, pending
+  for _, item in ipairs(items or {}) do
+    local e = evaluateItem(item.id and ("item:" .. item.id) or item.name)
+    if not e then
+      pending = true
+    elseif e.delta and e.delta > 0.5 and not e.equipped and (not best or e.delta > best.delta) then
+      local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+      best = { delta = e.delta, name = item.name or (item.id and try(getInfo, "item:" .. item.id)) or "?" }
+    end
+  end
+  return best, pending
+end
+
+-- Asks the game about the quests with the most XP and reads what it has answered so far:
+-- whether it knows the quest, and what it rewards. The rest stay unknown.
+function survey.fillRewards()
+  local pending = false
+  for i, e in ipairs(survey.list or {}) do
+    if i > survey.ROWS then break end
+    survey.ask(e.id)
+    e.confirmed = survey.confirmed(e.id)
+    e.missing = survey.missing[e.id]
+    if not e.confirmed and not e.missing and survey.requested[e.id] then pending = true end
+    e.items = survey.rewards(e.id)
+    local best, waiting = survey.bestReward(e.items)
+    e.best = best
+    if waiting or (e.items and #e.items == 0) then pending = true end
+  end
+  return pending
+end
+
+-- One quest of the survey: where it starts, what it pays and what it takes.
+local function entry(db, xpModule, questID, level, required, kind)
+  local starters = try(db.QueryQuestSingle, questID, "startedBy")
+  local sources = {}
+  if type(starters) == "table" then
+    for _, id in pairs(type(starters[1]) == "table" and starters[1] or {}) do sources[#sources + 1] = questieEntry(db, "npc", id) end
+    for _, id in pairs(type(starters[2]) == "table" and starters[2] or {}) do sources[#sources + 1] = questieEntry(db, "object", id) end
+  end
+  local point = spawnPoint(sources)
+  local info = point and C_Map and try(C_Map.GetMapInfo, point.m)
+  local xp = xpModule and try(xpModule.GetQuestLogRewardXP, xpModule, questID, false)
+  return { id = questID, title = questTitle(db, questID), level = level, required = required, kind = kind,
+           xp = type(xp) == "number" and xp or 0, point = point, zone = info and info.name or nil }
+end
+
+-- Surveys the whole quest database. Returns the list, most XP first, or nil without Questie.
+function survey.build()
+  local db = questieModule("QuestieDB")
+  if not (db and db.QuestPointers and db.QueryQuestSingle and db.IsDoable) then
+    survey.list = nil
+    return nil
+  end
+  local xpModule = questieModule("QuestXP")
+  local level = UnitLevel("player") or 1
+  -- A quest further below the character than this is gray: it pays next to nothing.
+  local range = (C_QuestLog and try(C_QuestLog.GetTrivialRange)) or try(GetQuestGreenRange) or 8
+  local have = {}
+  for _, q in ipairs(session.questLog()) do if q.id then have[q.id] = true end end
+  local list = {}
+  for id in pairs(db.QuestPointers) do
+    local questLevel = not have[id] and try(db.QueryQuestSingle, id, "questLevel")
+    if type(questLevel) == "number" then
+      local required = try(db.QueryQuestSingle, id, "requiredLevel")
+      required = type(required) == "number" and required or 0
+      local maxLevel = try(db.QueryQuestSingle, id, "requiredMaxLevel")
+      if questLevel == -1 then questLevel = math.max(level, required) end  -- scales with the character
+      if required <= level and questLevel >= level - range
+         and not (type(maxLevel) == "number" and maxLevel > 0 and level > maxLevel)
+         and try(db.IsDoable, id) == true and not try(db.IsRepeatable, id) then
+        local kind = survey.kind(db, id)
+        -- Battleground quests are left out: they are not a place to go and pick up XP.
+        if kind ~= "pvp" then list[#list + 1] = entry(db, xpModule, id, questLevel, required, kind) end
+      end
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.xp ~= b.xp then return a.xp > b.xp end
+    return a.id < b.id
+  end)
+  survey.list = list
+  -- A ticked quest that is no longer open (picked up, or closed by another) is let go.
+  local open = {}
+  for _, e in ipairs(list) do open[e.id] = true end
+  for id in pairs(survey.picked) do
+    if not open[id] then survey.picked[id] = nil end
+  end
+  -- Reward data arrives from the server a moment after it is asked for: read it again then.
+  local function later(attempt)
+    if survey.list ~= list then return end
+    local pending = survey.fillRewards()
+    if survey.onUpdate then survey.onUpdate() end
+    if pending and attempt < 3 and C_Timer then C_Timer.After(2, function() later(attempt + 1) end) end
+  end
+  if survey.fillRewards() and C_Timer then C_Timer.After(2, function() later(1) end) end
+  return list
+end
+
+-- The surveyed quests the filters let through, in the chosen order.
+function survey.view()
+  local out = {}
+  for _, e in ipairs(survey.list or {}) do
+    if survey.show[e.kind == "raid" and "dungeon" or e.kind] then out[#out + 1] = e end
+  end
+  local function byXp(a, b)
+    if a.xp ~= b.xp then return a.xp > b.xp end
+    return a.id < b.id
+  end
+  if survey.sort == "items" then
+    table.sort(out, function(a, b)
+      local da, db = a.best and a.best.delta or 0, b.best and b.best.delta or 0
+      if da ~= db then return da > db end
+      return byXp(a, b)
+    end)
+  elseif survey.sort == "zone" then
+    table.sort(out, function(a, b)
+      if (a.zone or "~") ~= (b.zone or "~") then return (a.zone or "~") < (b.zone or "~") end
+      return byXp(a, b)
+    end)
+  else
+    table.sort(out, byXp)
+  end
+  return out
+end
+
+-- What the reward column says: the gain of the best reward, "-" when the rewards are known
+-- and none is better than what is worn, "?" when the game has not said what the quest gives.
+function survey.rewardText(e)
+  if e.best then return string.format("|cff40ff40+%.1f|r %s", e.best.delta, e.best.name) end
+  if e.items and #e.items > 0 then return "|cff9d9d9d-|r" end
+  return "|cff9d9d9d?|r"
+end
+
+-- "/scout quests [xp|items|zone] [solo|group|dungeon|all]": the order, and one kind only.
+local WORDS = { xp = "xp", items = "items", item = "items", objetos = "items", zone = "zone", zona = "zone",
+                solo = "solo", group = "group", grupo = "group", elite = "group", dungeon = "dungeon",
+                calabozo = "dungeon", mazmorra = "dungeon", all = "all", todo = "all", todas = "all" }
+function survey.set(arg)
+  for word in tostring(arg or ""):gmatch("%S+") do
+    local what = WORDS[fold(word)]
+    if what == "xp" or what == "items" or what == "zone" then
+      survey.sort = what
+    elseif what == "all" then
+      survey.show = { solo = true, group = true, dungeon = true }
+    elseif what then
+      survey.show = { [what] = true }
+    end
+  end
+end
+
+-- A mark for the list: the game knows the quest, the game has no such quest, or no answer.
+function survey.mark(e)
+  if e.missing then return "|TInterface\\RaidFrame\\ReadyCheck-NotReady:12|t" end
+  if e.confirmed then return "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t" end
+  return "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12|t"
+end
+
+-- One line of plain text per quest, for an AI chat: everything the list shows, plus the
+-- place to pick it up as a map number and coordinates a route line can use.
+function survey.line(e)
+  local parts = { string.format("Q%d %s", e.id, e.title),
+    string.format(T("level %d (from %d)"), e.level, e.required),
+    e.xp > 0 and (e.xp .. " XP") or "? XP", T(survey.KINDS[e.kind]) }
+  if e.point then
+    parts[#parts + 1] = string.format(T("starts at %s, map %d %.1f %.1f (%s)"), e.point.name, e.point.m, e.point.x, e.point.y, e.zone or "?")
+  else
+    parts[#parts + 1] = T("start place unknown")
+  end
+  if e.best then
+    parts[#parts + 1] = string.format(T("reward better than my gear: %s (+%.1f)"), e.best.name, e.best.delta)
+  elseif e.items and #e.items > 0 then
+    parts[#parts + 1] = T("no reward better than my gear")
+  else
+    parts[#parts + 1] = T("rewards unknown")
+  end
+  parts[#parts + 1] = e.missing and T("the game does not know this quest, it may be gone")
+    or e.confirmed and T("the game knows this quest") or T("from the quest database only, not confirmed by the game")
+  return table.concat(parts, "; ")
+end
+
+survey.QUESTION = "I want to pick up and do the quests listed below, which I do not have yet. Tell me which are worth the trip and in what order, fitting them in with the quests already in my log, and say which ones need a group. Explain it briefly, then end with ONE line I can paste into the game, in this exact form: TSR1; route name; at 1424 63.8 35.6 Pick up Quest name; q123; t123. at = a place by its map number and coordinates (use the ones given for each quest to pick it up), q123 = go do quest 123, t123 = turn it in."
+
+-- The question for an AI chat with the ticked quests under it; nil when none is ticked.
+function survey.question()
+  local lines = {}
+  for _, e in ipairs(survey.list and survey.view() or {}) do
+    if survey.picked[e.id] then lines[#lines + 1] = survey.line(e) end
+  end
+  if #lines == 0 then return nil end
+  return T(survey.QUESTION) .. "\n" .. table.concat(lines, "\n")
+end
+
+-- Points the arrow at where a quest starts and says it in chat, with a [Show on map] link;
+-- onMap opens the world map on that zone right away.
+function survey.go(e, onMap)
+  if not e.point then
+    say(share.startLine(e.id))
+    return
+  end
+  lastWhere = { mapID = e.point.m, x = e.point.x, y = e.point.y, name = e.title }
+  say(share.startLine(e.id) .. " " .. mapLink())
+  if TomTom and TomTom.AddWaypoint then
+    clearArrow()
+    setArrow(e.point.m, e.point.x, e.point.y, e.title, true)
+  end
+  if onMap then showOnMap() end
+end
 end
 
 -- Settings and help window ("/scout config", or the minimap button). Everything the addon
@@ -5886,6 +6344,9 @@ end
 local function showOptionsPage(name)
   if name == "route" and optionsFrame.refreshRoute then optionsFrame.refreshRoute() end
   if name == "tools" and optionsFrame.showAbilities then optionsFrame.showAbilities() end
+  if name == "quests" and optionsFrame.refreshQuests then optionsFrame.refreshQuests(true) end
+  -- The quest list has more columns than the other pages have text: the window grows for it.
+  optionsFrame:SetWidth(name == "quests" and 700 or 600)
   for pageName, page in pairs(optionsFrame.pages) do page:SetShown(pageName == name) end
   -- The tab of the page on show stays lit, so it is clear where you are.
   for tabName, tab in pairs(optionsFrame.tabs or {}) do
@@ -5977,7 +6438,7 @@ local function buildOptions()
 
   frame.pages = { start = CreateFrame("Frame", nil, frame), settings = CreateFrame("Frame", nil, frame),
                   help = CreateFrame("Frame", nil, frame), route = CreateFrame("Frame", nil, frame),
-                  tools = CreateFrame("Frame", nil, frame) }
+                  tools = CreateFrame("Frame", nil, frame), quests = CreateFrame("Frame", nil, frame) }
   for _, page in pairs(frame.pages) do
     page:SetPoint("TOPLEFT", 16, -76)
     page:SetPoint("BOTTOMRIGHT", -16, 16)
@@ -5986,6 +6447,7 @@ local function buildOptions()
   local tabDefs = {
     { "start", T("Start"), T("Ask an AI about your character, find an NPC, or paste a route.") },
     { "route", T("Route"), T("The stops of the loaded route, with the plan's notes.") },
+    { "quests", T("Quests"), T("Every quest you could pick up now, anywhere: by XP, by reward, solo or group.") },
     { "tools", T("Tools"), T("Your abilities, which addon slows the game, and group commands.") },
     { "settings", T("Settings"), T("Switch each reminder on or off and set your stat weights.") },
     { "help", T("Help"), T("Every feature explained, with its commands.") },
@@ -5994,8 +6456,8 @@ local function buildOptions()
   local previousTab
   for _, def in ipairs(tabDefs) do
     local name = def[1]
-    local tab = tip(button(frame, def[2], 110, function() showOptionsPage(name) end), def[3])
-    if previousTab then tab:SetPoint("LEFT", previousTab, "RIGHT", 6, 0) else tab:SetPoint("TOPLEFT", 16, -44) end
+    local tab = tip(button(frame, def[2], 92, function() showOptionsPage(name) end), def[3])
+    if previousTab then tab:SetPoint("LEFT", previousTab, "RIGHT", 3, 0) else tab:SetPoint("TOPLEFT", 16, -44) end
     previousTab = tab
     frame.tabs[name] = tab
   end
@@ -6389,6 +6851,172 @@ local function buildOptions()
   end
   remind.onRoute = function() if frame:IsShown() and frame.page == "route" then frame.refreshRoute() end end
 
+  -- Quests page: the survey of "/scout quests" as rows, most XP first. The buttons on top
+  -- choose the order, the ticks which kinds are listed. A click on a quest points the arrow
+  -- at where it starts.
+  local questsPage = frame.pages.quests
+  local survey = session.survey
+  local sortLabel = questsPage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  sortLabel:SetPoint("TOPLEFT", 0, -5)
+  sortLabel:SetText(T("Order by"))
+  frame.questSorts, frame.questChecks, frame.questRows = {}, {}, {}
+  local sortTexts = {
+    xp = { T("XP"), T("Most experience first, at your level. Same as /scout quests xp.") },
+    items = { T("Reward"), T("The quests whose reward improves your gear most first, by your stat weights. Same as /scout quests items.") },
+    zone = { T("Zone"), T("Grouped by the zone where each quest starts, to plan a trip. Same as /scout quests zone.") },
+  }
+  for index, sort in ipairs(survey.SORTS) do
+    local b = tip(button(questsPage, sortTexts[sort][1], 100, function()
+      survey.sort = sort
+      frame.refreshQuests()
+    end), sortTexts[sort][2])
+    b:SetPoint("TOPLEFT", 90 + (index - 1) * 104, 0)
+    frame.questSorts[sort] = b
+  end
+  local refresh = tip(button(questsPage, T("Refresh"), 100, function() frame.refreshQuests(true) end),
+    T("Surveys the quests again: after turning quests in, levelling up or learning a profession."))
+  refresh:SetPoint("TOPRIGHT", 0, 0)
+  frame.questsCopy = tip(button(questsPage, T("Copy for an AI"), 130, function()
+    local question = survey.question()
+    if question then ask(question) else frame.refreshQuests() end
+  end), T("Tick the quests you are interested in, then press this: a box opens with your character's summary and those quests, to paste into an AI chat and get a route back."))
+  frame.questsCopy:SetPoint("TOPRIGHT", 0, -28)
+  local checkTexts = {
+    solo = { T("Solo"), T("Quests with no elite, dungeon or raid in them.") },
+    group = { T("Group (elite)"), T("Quests the game marks as group quests, and quests that ask for an elite.") },
+    dungeon = { T("Dungeon"), T("Quests done inside a dungeon or a raid.") },
+  }
+  for index, kind in ipairs({ "solo", "group", "dungeon" }) do
+    local check = tip(make("CheckButton", nil, questsPage, "UICheckButtonTemplate"), checkTexts[kind][2])
+    check:SetSize(24, 24)
+    check:SetPoint("TOPLEFT", (index - 1) * 150, -28)
+    check.label = questsPage:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    check.label:SetPoint("LEFT", check, "RIGHT", 2, 0)
+    check.label:SetText(checkTexts[kind][1])
+    check:SetScript("OnClick", function(self)
+      survey.show[kind] = self:GetChecked() and true or nil
+      frame.refreshQuests()
+    end)
+    frame.questChecks[kind] = check
+  end
+  frame.questsSummary = questsPage:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  frame.questsSummary:SetPoint("TOPLEFT", 0, -58)
+  frame.questsSummary:SetWidth(560)
+  frame.questsSummary:SetJustifyH("LEFT")
+  local questsScroll = make("ScrollFrame", "TrailScoutQuestsScroll", questsPage, "UIPanelScrollFrameTemplate")
+  questsScroll:SetPoint("TOPLEFT", 0, -98)
+  questsScroll:SetPoint("BOTTOMRIGHT", -26, 0)
+  local questsContent = CreateFrame("Frame", nil, questsScroll)
+  questsContent:SetSize(630, 10)
+  if questsScroll.SetScrollChild then questsScroll:SetScrollChild(questsContent) end
+  -- Columns of a row: field, left edge, width.
+  local QUEST_COLUMNS = { { "label", 22, 186 }, { "xp", 212, 54 }, { "kind", 270, 62 }, { "zone", 336, 92 }, { "reward", 432, 104 } }
+  local KIND_COLORS = { solo = "|cffffffff", group = "|cffff9020", dungeon = "|cff66b3ff", raid = "|cffff4040" }
+
+  local function questRow(i)
+    local row = frame.questRows[i]
+    if row then return row end
+    row = make("Button", nil, questsContent)
+    row:SetSize(630, 18)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * 19)
+    for _, column in ipairs(QUEST_COLUMNS) do
+      local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      text:SetPoint("LEFT", column[2], 0)
+      text:SetWidth(column[3])
+      text:SetJustifyH("LEFT")
+      if text.SetWordWrap then text:SetWordWrap(false) end
+      row[column[1]] = text
+    end
+    if row.SetHighlightTexture then pcall(row.SetHighlightTexture, row, "Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD") end
+    -- The tick picks the quest for "Copy for an AI"; it stays through sorting and filtering.
+    row.pick = make("CheckButton", nil, row, "UICheckButtonTemplate")
+    row.pick:SetSize(20, 20)
+    row.pick:SetPoint("LEFT", 0, 0)
+    row.pick:SetScript("OnClick", function(self)
+      if not row.quest then return end
+      survey.picked[row.quest.id] = self:GetChecked() and true or nil
+      frame.refreshQuests()
+    end)
+    row:SetScript("OnClick", function(self) if self.quest then survey.go(self.quest) end end)
+    row.map = tip(button(row, T("Show on map"), 90, function()
+      if row.quest then survey.go(row.quest, true) end
+    end), T("Opens the world map on the zone where this quest starts, and points the arrow at it."))
+    row.map:SetSize(90, 18)
+    row.map:SetPoint("LEFT", 540, 0)
+    row:SetScript("OnEnter", function(self)
+      local e = self.quest
+      if not (e and GameTooltip) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(e.title)
+      GameTooltip:AddLine(string.format(T("Level %d, from level %d. %s."), e.level, e.required, T(survey.KINDS[e.kind])), 1, 1, 1)
+      GameTooltip:AddLine(e.point and string.format("%s, %s %.1f, %.1f", e.point.name, e.zone or "?", e.point.x, e.point.y)
+        or T("Where it starts is not in the database: an item or an event starts it."), 1, 1, 1, true)
+      if e.items and #e.items > 0 then
+        local names = {}
+        for _, item in ipairs(e.items) do names[#names + 1] = item.name or ("item " .. tostring(item.id)) end
+        GameTooltip:AddLine(T("Rewards") .. ": " .. table.concat(names, ", "), 1, 0.82, 0, true)
+      else
+        GameTooltip:AddLine(T("The game has not said what this quest rewards."), 0.6, 0.6, 0.6, true)
+      end
+      if e.missing then
+        GameTooltip:AddLine(T("The game does not know this quest: it is in the quest database, but it may be gone from Forever."), 1, 0.3, 0.3, true)
+      elseif e.confirmed then
+        GameTooltip:AddLine(T("The game knows this quest."), 0.3, 1, 0.3, true)
+      else
+        GameTooltip:AddLine(T("From the quest database only: the game has not confirmed it yet."), 0.6, 0.6, 0.6, true)
+      end
+      GameTooltip:AddLine(T("Click: arrow to where it starts"), 0.7, 0.7, 0.7)
+      GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    frame.questRows[i] = row
+    return row
+  end
+
+  -- rebuild = survey the database again; without it only the order and the filters change.
+  frame.refreshQuests = function(rebuild)
+    if rebuild or not survey.list then survey.build() end
+    for sort, b in pairs(frame.questSorts) do
+      if sort == survey.sort then b:LockHighlight() else b:UnlockHighlight() end
+    end
+    for kind, check in pairs(frame.questChecks) do check:SetChecked(survey.show[kind]) end
+    local view = survey.list and survey.view() or {}
+    local shown = math.min(#view, survey.ROWS)
+    if not survey.list then
+      frame.questsSummary:SetText(T("This list needs the addon Questie: it knows which quests are open to you."))
+    else
+      local counts = { solo = 0, group = 0, dungeon = 0 }
+      for _, e in ipairs(survey.list) do
+        local kind = e.kind == "raid" and "dungeon" or e.kind
+        counts[kind] = counts[kind] + 1
+      end
+      frame.questsSummary:SetText(string.format(
+        T("%d quests you can pick up now: %d solo, %d group, %d dungeon. Showing %d. Reward: + is the gain over what you wear, - nothing better, ? the game has not said yet."),
+        #survey.list, counts.solo, counts.group, counts.dungeon, shown) .. "\n"
+        .. T("Green tick: the game knows the quest. Red cross: it does not, the quest may be gone. Tick the ones you want and press Copy for an AI."))
+    end
+    local picked = 0
+    for _ in pairs(survey.picked) do picked = picked + 1 end
+    frame.questsCopy:SetText(picked > 0 and string.format("%s (%d)", T("Copy for an AI"), picked) or T("Copy for an AI"))
+    for i = 1, shown do
+      local e, row = view[i], questRow(i)
+      row.quest = e
+      local color = GetQuestDifficultyColor and try(GetQuestDifficultyColor, e.level)
+      local hex = type(color) == "table" and color.r and string.format("|cff%02x%02x%02x", color.r * 255, color.g * 255, color.b * 255) or "|cffffd100"
+      row.label:SetText(string.format("%s %s[%d]|r %s", survey.mark(e), hex, e.level, e.title))
+      row.pick:SetChecked(survey.picked[e.id] == true)
+      row.map:SetShown(e.point ~= nil)
+      row.xp:SetText(e.xp > 0 and (e.xp .. " XP") or "? XP")
+      row.kind:SetText(KIND_COLORS[e.kind] .. T(survey.KINDS[e.kind]) .. "|r")
+      row.zone:SetText(e.zone or "?")
+      row.reward:SetText(survey.rewardText(e))
+      row:Show()
+    end
+    for i = shown + 1, #frame.questRows do frame.questRows[i]:Hide() end
+    questsContent:SetHeight(shown * 19 + 10)
+  end
+  survey.onUpdate = function() if frame:IsShown() and frame.page == "quests" then frame.refreshQuests() end end
+
   frame:Hide()
   return frame
 end
@@ -6483,6 +7111,21 @@ local function buildFloatButton()
       history().floatPos = { point, relativePoint or point, math.floor(x + 0.5), math.floor(y + 0.5) }
     end
   end)
+  -- A small button beside it opens the list of quests to pick up, whether a route is loaded
+  -- or not.
+  local quests = make("Button", "TrailScoutQuestsButton", b, "UIPanelButtonTemplate")
+  quests:SetSize(20, 20)
+  quests:SetPoint("BOTTOMLEFT", b, "BOTTOMRIGHT", 2, 0)
+  quests:SetText(T("Q"))
+  quests:SetScript("OnClick", function() toggleOptions("quests") end)
+  quests:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(T("Quests you can pick up now"), 1, 1, 1)
+    GameTooltip:AddLine("/scout quests", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+  end)
+  quests:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   return b
 end
 
@@ -6536,7 +7179,7 @@ function remind.routeBar()
     -- choice is kept for the character.
     local fold = make("Button", "TrailScoutRouteBarFold", floatButton, "UIPanelButtonTemplate")
     fold:SetSize(20, 20)
-    fold:SetPoint("BOTTOMLEFT", floatButton, "BOTTOMRIGHT", 2, 0)
+    fold:SetPoint("BOTTOMLEFT", floatButton, "BOTTOMRIGHT", 24, 0)
     fold:SetScript("OnClick", function()
       history().routeBarFolded = not history().routeBarFolded or nil
       remind.routeBar()
@@ -6662,6 +7305,17 @@ command = function(msg)
   local macroArg = msg:match("^[Mm][Aa][Cc][Rr][Oo]%s*(.*)$")
   if macroArg then
     macro.command(macroArg)
+    return
+  end
+  local questsArg = lower:match("^quests%s*(.*)$") or lower:match("^misiones%s*(.*)$")
+  if questsArg then
+    session.survey.set(questsArg)
+    -- With words it always ends up open on the list; bare, it opens or closes like a button.
+    if questsArg ~= "" and optionsFrame and optionsFrame:IsShown() and optionsFrame.page == "quests" then
+      optionsFrame.refreshQuests()
+    else
+      toggleOptions("quests")
+    end
     return
   end
   if lower == "abilities" or lower == "habilidades" or lower == "spells" or lower == "hechizos" then

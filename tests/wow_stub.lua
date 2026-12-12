@@ -324,14 +324,25 @@ end
 -- Items, equipment and bags
 ----------------------------------------------------------------------------------------
 
-function GetItemInfo(link)
+-- An item is asked for by its link, or by "item:<id>" as for a quest reward not seen yet.
+local function itemDef(link)
   local def = STUB.items[link]
+  local id = not def and type(link) == "string" and tonumber(link:match("^item:(%d+)$"))
+  if id then
+    for _, other in pairs(STUB.items) do
+      if other.id == id then return other end
+    end
+  end
+  return def
+end
+function GetItemInfo(link)
+  local def = itemDef(link)
   if not def then return nil end
   return def.name, link, def.quality or 2, def.ilvl or 30, def.reqLevel or 1, def.type or "Armor",
     def.subType or "Leather", 1, def.equipLoc or "", nil, def.sell or 100, def.classID, def.subClassID
 end
 function GetItemStats(link)
-  local def = STUB.items[link]
+  local def = itemDef(link)
   return def and def.stats or nil
 end
 function GetItemInfoInstant(id)
@@ -572,6 +583,11 @@ function STUB.installQuestie()
   end
   -- Quests and items are plain field tables: STUB.questie.quests[id] = { name = ...,
   -- objectives = { creatures, objects, items }, finishedBy = { npcs, objects } } and
+  -- for the survey of open quests: questLevel, requiredLevel, startedBy, zoneOrSort, plus
+  -- doable = false (a chain or a class keeps it closed), tag (Questie's quest tag id),
+  -- repeatable and xp (what Questie says it pays at the player's level).
+  -- STUB.questie.dungeons[areaId] = true marks a zone as a dungeon. An NPC's rank is 1 for
+  -- an elite. Also:
   -- STUB.questie.items[id] = { name = ..., npcDrops = { ids }, objectDrops = { ids } }.
   STUB.questie.quests, STUB.questie.items = {}, {}
   local function fields(tableName)
@@ -583,13 +599,26 @@ function STUB.installQuestie()
   local db = { NPCPointers = STUB.questie.npcs, ObjectPointers = STUB.questie.objects,
                QueryNPCSingle = single("npcs"), QueryObjectSingle = single("objects"),
                QueryQuestSingle = fields("quests"), QueryItemSingle = fields("items") }
+  local npcSingle = db.QueryNPCSingle
+  function db.QueryNPCSingle(id, field)
+    if field == "rank" then return STUB.questie.npcs[id] and STUB.questie.npcs[id].rank or 0 end
+    return npcSingle(id, field)
+  end
+  db.QuestPointers = STUB.questie.quests
+  function db.IsDoable(id) return STUB.questie.quests[id] ~= nil and STUB.questie.quests[id].doable ~= false end
+  function db.IsRepeatable(id) return STUB.questie.quests[id].repeatable == true end
+  function db.GetQuestTagInfo(id) return STUB.questie.quests[id].tag end
+  local questXP = {}
+  function questXP:GetQuestLogRewardXP(id) return STUB.questie.quests[id] and STUB.questie.quests[id].xp or 0 end
+  STUB.questie.dungeons = {}
   local distance = {}
   function distance.GetNearestSpawn(spawns)
     for zone, list in pairs(spawns) do return list[1], zone, list[1].dist end
   end
   local zones = {}
   function zones:GetUiMapIdByAreaId(area) return area + 1000 end
-  local modules = { QuestieDB = db, DistanceUtils = distance, ZoneDB = zones }
+  function zones.IsDungeonZone(area) return STUB.questie.dungeons[area] == true end
+  local modules = { QuestieDB = db, DistanceUtils = distance, ZoneDB = zones, QuestXP = questXP }
   QuestieLoader = {}
   function QuestieLoader:ImportModule(name) return modules[name] end
 end

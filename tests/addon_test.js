@@ -277,7 +277,7 @@ test("/scout help lists the commands, in the client language", () => {
   withAddon(ONE_ITEM, LOGIN + `
     slash("help")
     assert(STUB.said("/scout weights") and STUB.said("/whereis") and STUB.said("Privacy:"))
-    assert(#STUB.chat == 16, "help should be sixteen lines for a class with weights, got " .. #STUB.chat)
+    assert(#STUB.chat == 17, "help should be seventeen lines for a class with weights, got " .. #STUB.chat)
     assert(STUB.said("/scout config"))
     assert(STUB.said("/scout route"))
     assert(STUB.said("Questie not installed or disabled, TomTom not installed or disabled"))
@@ -2725,11 +2725,11 @@ test("Tools page: every button answers in a box that can be selected and copied"
     assert(box.text:find("Arcane Shot 5", 1, true), "a later command must not change the box")
 
     -- Tabs in the order they are used, each with a line of help; the settings buttons too.
-    for _, name in ipairs({ "start", "route", "tools", "settings", "help" }) do
+    for _, name in ipairs({ "start", "route", "quests", "tools", "settings", "help" }) do
       assert(type(frame.tabs[name].tip) == "string", "tab without help: " .. name)
     end
     assert(frame.tabs.start.point[1] == "TOPLEFT" and frame.tabs.route.point[2] == frame.tabs.start
-      and frame.tabs.tools.point[2] == frame.tabs.route and frame.tabs.help.point[2] == frame.tabs.settings, "tab order")
+      and frame.tabs.quests.point[2] == frame.tabs.route and frame.tabs.tools.point[2] == frame.tabs.quests and frame.tabs.help.point[2] == frame.tabs.settings, "tab order")
     assert(frame.actions[1].tip and frame.actions[4].tip, "settings buttons say what they do")
     STUB.click(frame.tabs.help)
     assert(frame.tabs.help.current and not frame.tabs.tools.current)
@@ -3409,5 +3409,208 @@ test("quest share blocked by a prerequisite: the sharer sees the chain, the memb
     assert(#STUB.chat == 0, "showed an answer meant for someone else")
     STUB.fire("CHAT_MSG_ADDON", "TrailScout", "P2\\tTester\\tPorla: 2 missing", "PARTY", "Porla-Realm")
     assert(STUB.said("Porla: 2 missing"))
+  `);
+});
+
+test("a quest shared with us fails on a prerequisite: the game's message alone names the chain", () => {
+  withAddon(ONE_ITEM + PREREQ_CHAIN, LOGIN + `
+    login()
+    STUB.inGroup = true
+    STUB.clearChat()
+    -- The sharer has no TrailScout: only the game's line arrives, with the quest title.
+    local line = 'Porla Gorda no pudo compartir la misión "Chain Three". Primero debes completar todas las misiones requeridas.'
+    STUB.fire("CHAT_MSG_SYSTEM", line, "", "", "")
+    assert(STUB.said("Porla Gorda tried to share Chain Three with you. Earlier quests missing: 2."), "no member line")
+    assert(STUB.said("Chain One (100) - First Giver, Hillsbrad Foothills 20.5, 30.5"), "no chain start")
+    assert(STUB.said("quest before it: Chain Two (101) - Second Giver"), "no previous quest")
+    assert(#STUB.addonSent == 0, "sent an addon message for the game's own line")
+
+    -- The same line on the other event, or the sharer's TrailScout asking, is not repeated.
+    local count = #STUB.chat
+    STUB.fire("UI_INFO_MESSAGE", 0, line)
+    STUB.fire("CHAT_MSG_ADDON", "TrailScout", "P1\\t102\\tTester", "PARTY", "Porla-Realm")
+    assert(#STUB.chat == count, "said it twice")
+    assert(STUB.addonSent[#STUB.addonSent].text:find("^P2\\tPorla\\tTester: 2 earlier quests missing"), "no reply to the sharer")
+
+    -- With the first quest done, the second is where to start and nothing else is named.
+    STUB.clearChat()
+    STUB.now = STUB.now + 60
+    STUB.completedQuests = { 100 }
+    STUB.fire("CHAT_MSG_SYSTEM", line)
+    assert(STUB.said("Earlier quests missing: 1."), "wrong count")
+    assert(STUB.said("Chain Two (101) - Second Giver"), "wrong start")
+    assert(not STUB.said("quest before it:"), "named the same quest twice")
+
+    -- The client's own string, with its placeholders the other way round.
+    STUB.clearChat()
+    STUB.now = STUB.now + 60
+    ERR_QUEST_PUSH_PREREQUISITE_TO_RECIPIENT_S = "Cannot take %2$s from %1$s (test)."
+    STUB.fire("CHAT_MSG_SYSTEM", "Cannot take Chain Three from Fatty (test).")
+    assert(STUB.said("Fatty tried to share Chain Three with you"), "client string not matched")
+    ERR_QUEST_PUSH_PREREQUISITE_TO_RECIPIENT_S = nil
+
+    -- A quest Questie does not have: said plainly.
+    STUB.clearChat()
+    STUB.fire("CHAT_MSG_SYSTEM", 'Porla Gorda no pudo compartir la misión "Unknown Quest". Primero debes completar todas las misiones requeridas.')
+    assert(STUB.said("Questie does not know that quest"), "no fallback line")
+  `);
+});
+
+// Four open quests in three zones, one closed by its chain, one gray, one above the character
+// and one already in the log. The player is level 30.
+const SURVEY = `
+  STUB.installQuestie()
+  local q, npcs = STUB.questie.quests, STUB.questie.npcs
+  npcs[1] = { name = "Camp Elder", zone = 400, x = 45, y = 50, dist = 100 }
+  npcs[2] = { name = "Far Scout", zone = 17, x = 10, y = 20, dist = 9000 }
+  npcs[3] = { name = "Ogre Lord", zone = 400, x = 60, y = 60, dist = 300, rank = 1 }
+  npcs[4] = { name = "Gnoll", zone = 400, x = 61, y = 61, dist = 300 }
+  q[10] = { name = "Gnoll Manes", questLevel = 30, requiredLevel = 25, startedBy = { { 1 } }, xp = 2500,
+            objectives = { { { 4 } } } }
+  q[11] = { name = "The Ogre Lord", questLevel = 32, requiredLevel = 28, startedBy = { { 1 } }, xp = 3900,
+            objectives = { { { 3 } } } }
+  q[12] = { name = "Into the Depths", questLevel = 33, requiredLevel = 28, startedBy = { { 2 } }, xp = 5000, tag = 81 }
+  q[13] = { name = "A Far Errand", questLevel = 29, requiredLevel = 20, startedBy = { { 2 } }, xp = 1200 }
+  q[14] = { name = "Later in the Chain", questLevel = 30, requiredLevel = 25, startedBy = { { 1 } }, xp = 9000, doable = false }
+  q[15] = { name = "Gray Errand", questLevel = 12, requiredLevel = 10, startedBy = { { 1 } }, xp = 90 }
+  q[16] = { name = "Too Soon", questLevel = 40, requiredLevel = 35, startedBy = { { 1 } }, xp = 8000 }
+  q[17] = { name = "Already Mine", questLevel = 30, requiredLevel = 25, startedBy = { { 1 } }, xp = 7000 }
+  q[18] = { name = "Battleground Marks", questLevel = 30, requiredLevel = 25, startedBy = { { 1 } }, xp = 6000, tag = 41 }
+  STUB.quests = { { id = 17, title = "Already Mine", level = 30 } }
+  function C_Map.GetMapInfo(mapID) return { name = mapID == 1400 and "Feralas" or "The Barrens" } end
+`;
+
+test("/scout quests: every quest open to the character, by XP, told apart as solo, group or dungeon", () => {
+  withAddon(ONE_ITEM + SURVEY, LOGIN + `
+    login()
+    slash("quests")
+    local frame = TrailScoutOptionsFrame
+    assert(frame.shown and frame.page == "quests", "the command opens the Quests page")
+    local rows = {}
+    for _, row in ipairs(frame.questRows) do if row.shown then rows[#rows + 1] = row end end
+    assert(#rows == 4, "four quests are open, got " .. #rows)
+    -- Most XP first; the closed, gray, too high, logged and battleground quests are left out.
+    assert(rows[1].quest.id == 12 and rows[2].quest.id == 11 and rows[3].quest.id == 10 and rows[4].quest.id == 13)
+    assert(rows[1].kind:GetText():find("Dungeon", 1, true), "a dungeon quest by its tag")
+    assert(rows[2].kind:GetText():find("Group", 1, true), "an elite to kill makes it a group quest")
+    assert(rows[3].kind:GetText():find("Solo", 1, true))
+    assert(rows[2].label:GetText():find("[32]", 1, true) and rows[2].label:GetText():find("The Ogre Lord", 1, true))
+    assert(rows[2].xp:GetText() == "3900 XP" and rows[2].zone:GetText() == "Feralas")
+    assert(frame.questsSummary:GetText():find("4 quests", 1, true))
+
+    -- The ticks filter by kind.
+    STUB.click(frame.questChecks.dungeon)
+    STUB.click(frame.questChecks.group)
+    rows = {}
+    for _, row in ipairs(frame.questRows) do if row.shown then rows[#rows + 1] = row end end
+    assert(#rows == 2 and rows[1].quest.id == 10 and rows[2].quest.id == 13, "only the solo quests stay")
+
+    -- By zone, and the words of the command do the same as the buttons.
+    slash("quests zone all")
+    assert(frame.shown and frame.questRows[1].quest.zone == "Feralas" and frame.questRows[4].quest.zone == "The Barrens")
+    slash("quests xp dungeon")
+    assert(frame.questRows[1].quest.id == 12 and not frame.questRows[2].shown)
+
+    -- A click says where the quest starts.
+    STUB.clearChat()
+    STUB.click(frame.questRows[1])
+    assert(STUB.said("Into the Depths (12) - Far Scout"), "the click names the quest giver")
+    -- "Show on map" on the row opens the world map on the zone where the quest starts.
+    assert(STUB.mapOpened == nil and frame.questRows[1].map.shown)
+    STUB.click(frame.questRows[1].map)
+    assert(STUB.mapOpened == 1017, "the world map opens on the quest giver's zone, got " .. tostring(STUB.mapOpened))
+
+    -- The small button beside the floating one opens and closes the same page.
+    STUB.click(TrailScoutQuestsButton)
+    assert(not frame.shown)
+    STUB.click(TrailScoutQuestsButton)
+    assert(frame.shown and frame.page == "quests")
+  `);
+});
+
+test("/scout quests: a reward the game knows is scored against what is worn", () => {
+  withAddon(GEAR + SURVEY + `
+    C_QuestLog.RequestLoadQuestByID = function(id) LOADED = (LOADED or 0) + 1 end
+    function GetNumQuestLogChoices(id) return id == 10 and 2 or 0 end
+    function GetQuestLogChoiceInfo(index, id)
+      if id ~= 10 then return end
+      if index == 1 then return "Fine Vest", 1, 1, 2, true, 101 end
+      return "Chain Vest", 1, 1, 2, false, 102
+    end
+    function GetNumQuestLogRewards(id) return 0 end
+    function GetQuestLogRewardInfo() end
+  `, LOGIN + `
+    login()
+    slash("quests items")
+    local frame = TrailScoutOptionsFrame
+    local first = frame.questRows[1]
+    -- The quest with less XP leads, because its vest is better than the one worn; mail is
+    -- not counted for a hunter below 40.
+    assert(first.quest.id == 10, "the quest with an upgrade comes first, got " .. tostring(first.quest.id))
+    assert(first.reward:GetText():find("Fine Vest", 1, true) and first.reward:GetText():find("+", 1, true))
+    assert(frame.questRows[2].reward:GetText():find("?", 1, true), "no data from the game is shown as unknown")
+    assert(LOADED == 4, "each quest is asked of the game once, got " .. tostring(LOADED))
+    STUB.click(frame.questSorts.xp)
+    assert(frame.questRows[1].quest.id == 12)
+    STUB.advance(3)
+    assert(LOADED == 4, "a later read does not ask again")
+  `);
+});
+
+test("/scout quests without Questie says what is missing", () => {
+  withAddon(ONE_ITEM, LOGIN + `
+    login()
+    slash("quests")
+    local frame = TrailScoutOptionsFrame
+    assert(frame.shown and frame.page == "quests")
+    assert(frame.questsSummary:GetText():find("Questie", 1, true))
+    assert(not (frame.questRows[1] and frame.questRows[1].shown))
+  `);
+});
+
+test("/scout quests: the game's own answer marks each quest, and the ticked ones are copied for an AI", () => {
+  withAddon(ONE_ITEM + SURVEY + `
+    -- The server knows quests 12 and 10, has no quest 13 and has not answered for 11.
+    KNOWN = { [12] = "Into the Depths", [10] = "Gnoll Manes" }
+    C_QuestLog.RequestLoadQuestByID = function(id) ASKED = (ASKED or 0) + 1 end
+    function C_QuestLog.GetTitleForQuestID(id) return KNOWN[id] end
+  `, LOGIN + `
+    login()
+    slash("quests")
+    STUB.fire("QUEST_DATA_LOAD_RESULT", 13, false)
+    STUB.fire("QUEST_DATA_LOAD_RESULT", 999, false)   -- not one we asked about
+    local frame = TrailScoutOptionsFrame
+    frame.refreshQuests()
+    local rows = frame.questRows
+    assert(rows[1].quest.id == 12 and rows[1].label:GetText():find("ReadyCheck-Ready", 1, true), "known to the game")
+    assert(rows[2].quest.id == 11 and rows[2].label:GetText():find("ReadyCheck-Waiting", 1, true), "no answer yet")
+    assert(rows[4].quest.id == 13 and rows[4].label:GetText():find("ReadyCheck-NotReady", 1, true), "the game has no such quest")
+    assert(ASKED == 4, "each quest is asked once, got " .. tostring(ASKED))
+
+    -- Nothing ticked: the button copies nothing and the window stays.
+    STUB.click(frame.questsCopy)
+    assert(frame.shown and not (TrailScoutCopyFrame and TrailScoutCopyFrame.shown))
+
+    -- Two ticked: they survive a change of order, and go into the summary with the question.
+    STUB.click(rows[1].pick)
+    STUB.click(rows[4].pick)
+    assert(frame.questsCopy:GetText():find("(2)", 1, true), "the button counts the ticked quests")
+    STUB.click(frame.questSorts.zone)
+    local ticked = 0
+    for _, row in ipairs(frame.questRows) do
+      if row.shown and row.pick:GetChecked() then
+        ticked = ticked + 1
+        assert(row.quest.id == 12 or row.quest.id == 13)
+      end
+    end
+    assert(ticked == 2, "ticks follow their quest")
+    STUB.click(frame.questsCopy)
+    local text = TrailScoutCopyFrame.box.text
+    assert(not frame.shown and text:find("TSR1; route name; at 1424", 1, true), "the question asks for a route line")
+    assert(text:find("Q12 Into the Depths; level 33 (from 28); 5000 XP; Dungeon; starts at Far Scout, map 1017 10.0 20.0 (The Barrens)", 1, true),
+      "a ticked quest with where to pick it up: " .. text)
+    assert(text:find("the game knows this quest", 1, true))
+    assert(text:find("Q13 A Far Errand", 1, true) and text:find("the game does not know this quest", 1, true))
+    assert(not text:find("Q11 ", 1, true) and not text:find("Q10 ", 1, true), "only the ticked quests")
   `);
 });

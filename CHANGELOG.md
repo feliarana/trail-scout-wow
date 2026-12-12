@@ -5,6 +5,21 @@ is uploaded to CurseForge.
 
 ## Unreleased
 
+- A quest shared with you that fails for a missing earlier quest now tells you the chain even
+  when the sharer does not run TrailScout: the addon reads the game's own message ("Porla
+  couldn't share ..."), finds the quest by its title and prints how many earlier quests are
+  missing, where the first one starts and the quest right before the shared one. Needs Questie.
+- New `/scout quests` and a Quests tab in the window: every quest you could pick up right now,
+  anywhere in the world, not just in your zone. Order it by XP at your level, by how much its
+  reward improves your gear (your stat weights) or by zone, and tick which kinds to list: solo,
+  group (the game's group tag, or an elite to kill) and dungeon. A click on a quest points the
+  arrow at where it starts, and "Show on map" on its row opens the world map there. A small button beside the floating one opens it. Needs Questie.
+  Rewards come from the game client, which only knows some quests ahead of time: a `?` means
+  it has not said what that quest gives.
+  The list comes from Questie's database, so each quest is also asked of the game: a green
+  tick means the game knows it, a red cross that it does not (the quest may be gone from
+  Forever). Tick the quests you want and press "Copy for an AI": the summary of your character
+  is copied with those quests and where to pick each one up, asking for a route line back.
 - Fixed the gear score of items with crit or hit: Forever hands those out in rating points
   (14 for "1% crit"), and the score counted each point as 1%. A warrior helm with 1% crit showed
   as a big upgrade for a hunter. The snapshot now saves crit and hit per 1% too.
