@@ -3,7 +3,7 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
-## Unreleased
+## TrailScout 1.18.0
 
 - Hunters: a melee weapon is no longer rated by its damage. The class default and the line
   `tools/rxp_weights.py` prints now set `dps=0`, so a plain dagger with more damage is not
