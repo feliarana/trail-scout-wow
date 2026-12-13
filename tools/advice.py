@@ -166,7 +166,7 @@ STALE_RECIPE_POINTS = 10
 
 def pet_training_note(pet):
     """What to say about a pet's training points. The addon saves how many are left when the
-    client reports them; Forever has not so far, and then only Classic's total can be given."""
+    client reports them; a snapshot without them only allows Classic's total."""
     points = pet.get("trainingPoints")
     if points is not None:
         return f"training points left: {points}"

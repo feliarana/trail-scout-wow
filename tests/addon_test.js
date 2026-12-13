@@ -1363,7 +1363,8 @@ test("pet happiness is read from C_PetInfo on Forever, with the pet's diet", () 
     Enum.SpellBookItemType = { Spell = 1, PetAction = 2 }
     PET_ACTION_FOLLOW = "Follow"
     STUB.pet = { name = "Boar", level = 29, happiness = 1, foods = { "Meat", "Fish" },
-                 abilities = { { "Bite", "Rank 4" }, { "Growl", "Rank 4" }, { "Follow", "" }, { "Charge", "" } }, training = { 120, 95 } }
+                 abilities = { { "Bite", "Rank 4" }, { "Growl", "Rank 4" }, { "Follow", "" }, { "Charge", "" },
+                               { "Defensiva", "Actitud de mascota" } }, training = { 120, 95 } }
   `, LOGIN + `
     login()
     assert(STUB.said("Pet is unhappy"), "the unhappy alert must fire from C_PetInfo data")

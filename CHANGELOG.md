@@ -14,10 +14,13 @@ is uploaded to CurseForge.
   list carries the skill it was read at, and `tools/analyze.py` says when it is ten points or
   more behind. A list saved without a profession name, or an old one made of another
   profession's recipes, is dropped at login.
-- Pet training points: `C_PetInfo` is tried before the Classic call. Forever answers neither,
-  so the snapshot now carries the names of the pet functions the client has (`pet.trainingApi`)
-  and `tools/analyze.py` gives Classic's total for the pet's level and loyalty, labelled as
-  such, instead of saying nothing.
+- Pet training points are in the snapshot again: Forever answers through `C_PetInfo`, not the
+  Classic call the addon used. On a client that answers neither, the snapshot carries the
+  names of its pet functions (`pet.trainingApi`) and `tools/analyze.py` gives Classic's total
+  for the pet's level and loyalty, labelled as such.
+- The pet's stance ("Defensive") is no longer listed among the abilities it knows.
+- `tools/analyze.py` no longer costs recipe lists kept from the addon's older names that are
+  not a profession's own (one with no profession name, Fishing holding Leatherworking).
 - Gear scores now count mana per 5 seconds. Forever reports it under a name the addon did
   not know, so an item with "Equip: Restores 2 mana per 5 sec." scored as if it had none and
   the stat was saved in the snapshot under its raw key.

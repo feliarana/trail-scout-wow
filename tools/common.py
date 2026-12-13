@@ -156,6 +156,24 @@ def char_snapshot(char_dir):
     return db, hist
 
 
+def drop_stale_recipes(recipes):
+    """Recipe lists that are not a profession's own, as the addon drops them at login: one
+    saved without a profession name, and an older, shorter one made only of another
+    profession's recipes (Fishing holding last month's Leatherworking). The files kept from
+    the addon's older names still carry them."""
+    recipes.pop("", None)
+    for name in list(recipes):
+        mine = recipes.get(name) or {}
+        names = {r.get("name") for r in mine.get("list") or []}
+        for other, theirs in list(recipes.items()):
+            others = {r.get("name") for r in (theirs or {}).get("list") or []}
+            if (other != name and names and len(names) < len(others) and names <= others
+                    and str(mine.get("at") or "") < str(theirs.get("at") or "")):
+                del recipes[name]
+                break
+    return recipes
+
+
 def fill_from_history(db, hist):
     """Flight paths and recipes are only re-recorded when their windows open again, so the
     snapshot keeps every entry the history has (also from before a rename) and its own on top.
@@ -164,6 +182,8 @@ def fill_from_history(db, hist):
         old, new = hist.get(key), db.get(key)
         if isinstance(old, dict) and old:
             db[key] = {**old, **new} if isinstance(new, dict) else old
+    if isinstance(db.get("recipes"), dict):
+        drop_stale_recipes(db["recipes"])
     return db
 
 

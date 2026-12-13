@@ -86,6 +86,16 @@ class MergeHistoryTest(unittest.TestCase):
         self.assertEqual(db["flights"], {"Orgrimmar": 1})
 
 
+    def test_lists_from_an_older_addon_name_that_are_not_a_professions_own_are_dropped(self):
+        tent, kit = {"name": "Camping Tent"}, {"name": "Light Armor Kit"}
+        hist = {"recipes": {"": {"at": "2026-11-13 23:51", "list": [tent, kit]},
+                            "Fishing": {"at": "2026-11-14 00:01", "list": [kit, tent]},
+                            "Cooking": {"at": "2026-11-14 00:01", "list": [{"name": "Roast"}]}}}
+        db = {"recipes": {"Leatherworking": {"at": "2026-12-13 00:27", "list": [tent, kit, {"name": "Heavy Armor Kit"}]}}}
+        common.fill_from_history(db, hist)
+        self.assertEqual(set(db["recipes"]), {"Cooking", "Leatherworking"})
+
+
 class ClientLanguageTest(unittest.TestCase):
     """Names follow the game client: 'English / Spanish' on a Spanish client, English alone
     on any other, and objective texts are matched against what that client shows."""

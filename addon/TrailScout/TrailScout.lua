@@ -1883,16 +1883,19 @@ local function getPet()
       -- client marks every entry of the page as a pet action, so they are told apart by name.
       local command = name == PET_ACTION_ATTACK or name == PET_ACTION_FOLLOW or name == PET_ACTION_WAIT
         or name == PET_ACTION_MOVE_TO or name == PET_MODE_AGGRESSIVE or name == PET_MODE_DEFENSIVE
-        or name == PET_MODE_PASSIVE or name == PET_MODE_ASSIST
+        or name == PET_MODE_PASSIVE or name == PET_MODE_ASSIST or name == PET_MODE_DEFENSIVEASSIST
+      -- Forever names the stance differently from that text ("Defensiva"), and labels it
+      -- where an ability has its rank ("Pet Stance"): a label with no number in it, other
+      -- than the one for passives, is not an ability's rank.
+      if type(rank) == "string" and rank ~= "" and not rank:find("%d") and rank ~= SPELL_PASSIVE then command = true end
       if type(name) == "string" and name ~= "" and not command then
         abilities[#abilities + 1] = { name = name, rank = (type(rank) == "string" and rank ~= "") and rank or nil }
       end
     end
     if #abilities > 0 then pet.abilities = abilities end
   end)
-  -- The Classic call; Forever does not have it under that name, so C_PetInfo is tried too.
-  -- When neither answers, the names of the pet functions the client does have are saved, to
-  -- find the right one for the next version.
+  -- Forever answers through C_PetInfo; the global is the Classic call. When neither answers,
+  -- the names of the pet functions the client does have are saved, to find the right one.
   for attempt = 1, 2 do
     local get = attempt == 1 and C_PetInfo and C_PetInfo.GetPetTrainingPoints or attempt == 2 and GetPetTrainingPoints
     local total, spent = try(get)
