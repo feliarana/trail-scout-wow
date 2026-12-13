@@ -3,6 +3,29 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## TrailScout 1.19.0
+
+- The NEED or GREED verdict is now also written over the roll window itself, beside the dice,
+  not only in chat.
+- `/scout quests` leaves out a quest that only sends the character on to one already done or
+  in the log, when the quest database had not marked it as such.
+- A recipe learned while the profession window is open, or from a trainer, is read again
+  right away; before, the saved list missed it until the window was opened the next time. The
+  list carries the skill it was read at, and `tools/analyze.py` says when it is ten points or
+  more behind. A list saved without a profession name, or an old one made of another
+  profession's recipes, is dropped at login.
+- Pet training points: `C_PetInfo` is tried before the Classic call. Forever answers neither,
+  so the snapshot now carries the names of the pet functions the client has (`pet.trainingApi`)
+  and `tools/analyze.py` gives Classic's total for the pet's level and loyalty, labelled as
+  such, instead of saying nothing.
+- Gear scores now count mana per 5 seconds. Forever reports it under a name the addon did
+  not know, so an item with "Equip: Restores 2 mana per 5 sec." scored as if it had none and
+  the stat was saved in the snapshot under its raw key.
+- New switch on the Settings page, off by default: an icon on the nearest corpse with loot,
+  through the client's own soft targeting, so the "Interact with Target" key loots it. Addons
+  are not told where a mob is, so an arrow to a corpse is not possible. Unticking it puts the
+  game's settings back as they were.
+
 ## TrailScout 1.18.0
 
 - Three commands got a place in the window: a route a party member shares now comes with an

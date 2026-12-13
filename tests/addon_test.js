@@ -143,6 +143,20 @@ test("crit and hit come from the client as rating points and are saved per 1%", 
   `);
 });
 
+test("mana per 5 seconds is read under the name Forever gives it", () => {
+  withAddon(`
+    local pads = STUB.item({ id = 9150, name = "Unstable Crystal Shoulderpads", equipLoc = "INVTYPE_SHOULDER",
+      classID = 4, subClassID = 2, stats = { ITEM_MOD_AGILITY_SHORT = 9, ITEM_MOD_MANA_REGENERATION_SHORT = 2 } })
+    STUB.bags[0] = { size = 16, [1] = { pads, 1 } }
+  `, LOGIN + `
+    login()
+    local pads
+    for _, item in ipairs(TrailScoutDB.bags) do if item.id == 9150 then pads = item end end
+    assert(pads and pads.stats.mp5 == 2, "expected mp5 = 2, got " .. tostring(pads and pads.stats.mp5))
+    assert(pads.stats.ITEM_MOD_MANA_REGENERATION_SHORT == nil, "the raw key must not be saved")
+  `);
+});
+
 test("the enchant on worn gear counts when a drop is compared with it", () => {
   withAddon(`
     ENCHANTED_TOOLTIP_LINE = "Encantado: %s"
@@ -1367,6 +1381,29 @@ test("pet happiness is read from C_PetInfo on Forever, with the pet's diet", () 
   `);
 });
 
+test("pet training points: C_PetInfo first, and the client's pet functions when nothing answers", () => {
+  withAddon(ONE_ITEM + `
+    STUB.installPetInfo()
+    STUB.pet = { name = "Copito", level = 43, happiness = 3 }
+    function C_PetInfo.GetPetTrainingPoints() return 215, 190 end
+  `, LOGIN + `
+    login()
+    assert(TrailScoutDB.pet.trainingPoints == 25, tostring(TrailScoutDB.pet.trainingPoints))
+    assert(TrailScoutDB.pet.trainingApi == nil)
+
+    -- Forever today: no call answers. The names to look into are saved instead of nothing.
+    C_PetInfo.GetPetTrainingPoints = nil
+    GetPetTrainingPoints = nil
+    function GetPetSomethingNew() end
+    slash("save")
+    local pet = TrailScoutDB.pet
+    assert(pet.trainingPoints == nil)
+    local found = {}
+    for _, name in ipairs(pet.trainingApi or {}) do found[name] = true end
+    assert(found["C_PetInfo.GetPetHappiness"] and found["GetPetSomethingNew"], "the pet functions of the client are missing")
+  `);
+});
+
 test("recipes are filed under their own profession, not the window that was opened", () => {
   withAddon(ONE_ITEM + `STUB.installTradeSkills()`, LOGIN + `
     STUB.recipeIDs[1] = { name = "Linen Bandage", profession = "First Aid", difficulty = 3 }
@@ -1404,6 +1441,47 @@ test("recipes keep what they take and make, through either client API", () => {
     STUB.fire("TRADE_SKILL_SHOW")
     kit = TrailScoutHistory.recipes["Leatherworking"].list[1]
     assert(kit.makes == 4265 and #kit.reagents == 2 and kit.reagents[2].id == 2321 and kit.reagents[2].name == "Fine Thread")
+  `);
+});
+
+test("a recipe learned later is read again, with the skill the list was read at", () => {
+  withAddon(ONE_ITEM + `
+    STUB.installTradeSkills()
+    function GetNumSkillLines() return 1 end
+    function GetSkillLineInfo() return "First Aid", false, nil, 200, nil, nil, 225 end
+  `, LOGIN + `
+    STUB.recipeIDs[1] = { name = "Silk Bandage", profession = "First Aid", difficulty = 2 }
+    STUB.openProfession = "First Aid"
+    STUB.fire("TRADE_SKILL_SHOW")
+    local recipes = TrailScoutHistory.recipes
+    assert(#recipes["First Aid"].list == 1 and recipes["First Aid"].rank == 200)
+
+    -- Learned from a trainer: no window opens, the client only says a recipe was learned.
+    STUB.recipeIDs[2] = { name = "Heavy Silk Bandage", profession = "First Aid", difficulty = 1 }
+    STUB.fire("NEW_RECIPE_LEARNED", 2)
+    STUB.fire("TRADE_SKILL_LIST_UPDATE")
+    assert(#recipes["First Aid"].list == 1, "the list is read once the burst of events is over")
+    STUB.advance(2)
+    assert(#recipes["First Aid"].list == 2, "the new recipe is missing")
+  `);
+});
+
+test("old recipe lists without a profession, or made of another one's recipes, are dropped", () => {
+  withAddon(ONE_ITEM + `
+    local function list(...) local out = {} for _, name in ipairs({ ... }) do out[#out + 1] = { name = name } end return out end
+    TrailScoutHistory = { recipes = {
+      ["Leatherworking"] = { at = "2026-12-13 00:27", list = list("Light Armor Kit", "Medium Armor Kit", "Camping Tent") },
+      [""] = { at = "2026-11-13 23:51", list = list("Light Armor Kit", "Camping Tent") },
+      ["Fishing"] = { at = "2026-11-14 00:01", list = list("Camping Tent", "Light Armor Kit") },
+      ["Cooking"] = { at = "2026-11-14 00:01", list = list("Charred Wolf Meat", "Camping Tent") },
+      ["Skinning"] = { at = "2026-12-12 02:45", list = list("Skinning") },
+    } }
+  `, LOGIN + `
+    login()
+    local recipes = TrailScoutHistory.recipes
+    assert(recipes[""] == nil, "the nameless list was kept")
+    assert(recipes["Fishing"] == nil, "last month's Leatherworking was kept under Fishing")
+    assert(recipes["Leatherworking"] and recipes["Cooking"] and recipes["Skinning"], "a real list was dropped")
   `);
 });
 
@@ -1563,6 +1641,31 @@ test("/scout config opens a window with a switch per feature and the help", () =
       assert(frame.checks[key].checked == true, key .. " must start switched on")
     end
     assert(frame.checks.alert_bags.label.text == "Bags almost full")
+    -- The loot icon starts off; ticking it sets the client's soft targeting and unticking
+    -- puts back what was there, except a value the player changed meanwhile.
+    local cvars = { SoftTargetInteract = "1", SoftTargetIconInteract = "0", SoftTargetLowPriorityIcons = "0" }
+    local realGet, realSet = GetCVar, SetCVar
+    GetCVar = function(name) return cvars[name] end
+    SetCVar = function(name, value) cvars[name] = tostring(value) end
+    local loot = frame.checks.lootIcon
+    assert(loot and loot.checked == false, "the loot icon must start switched off")
+    STUB.click(loot)
+    assert(loot.checked == true and TrailScoutHistory.settings.lootIcon == true)
+    assert(cvars.SoftTargetInteract == "3" and cvars.SoftTargetIconInteract == "1" and cvars.SoftTargetLowPriorityIcons == "1")
+    assert(TrailScoutHistory.lootIconSaved.SoftTargetInteract == "1", "the old value was not kept")
+    assert(STUB.said("Interact with Target"))
+    cvars.SoftTargetIconInteract = "0"  -- the player changed this one by hand
+    STUB.click(loot)
+    assert(loot.checked == false and TrailScoutHistory.settings.lootIcon == false)
+    assert(cvars.SoftTargetInteract == "1" and cvars.SoftTargetLowPriorityIcons == "0", "old values not put back")
+    assert(cvars.SoftTargetIconInteract == "0" and TrailScoutHistory.lootIconSaved == nil)
+    -- In combat nothing changes and the box stays as it was.
+    local realCombat = InCombatLockdown
+    InCombatLockdown = function() return true end
+    STUB.click(loot)
+    assert(loot.checked == false and cvars.SoftTargetInteract == "1", "changed in combat")
+    InCombatLockdown = realCombat
+    GetCVar, SetCVar = realGet, realSet
     assert(frame.weights.text:find("agi=2.33", 1, true), "the hunter's stat weights must be shown for editing")
     assert(frame.weights.cursor == 0, "the weights line must show its start")
 
@@ -1626,6 +1729,42 @@ test("loot advice on rolls can be switched off; asking about an item still works
     assert(not STUB.said("NEED") and not STUB.said("GREED"), "roll advice was switched off")
     slash(BETTER)
     assert(STUB.said("NEED"), "an explicit /scout <item> must still answer")
+  `);
+});
+
+test("the roll verdict is written on the roll window, and cleared when the frame is reused", () => {
+  withAddon(GEAR + `
+    WORSE = STUB.item({ id = 105, name = "Thin Vest", equipLoc = "INVTYPE_CHEST", classID = 4, subClassID = 2,
+      stats = { ITEM_MOD_AGILITY_SHORT = 1 } })
+    ROLLS = { [1] = BETTER, [2] = WORSE }
+    function GetLootRollItemLink(id) return ROLLS[id] end
+  `, LOGIN + `
+    login()
+    local first, second = CreateFrame("Frame", "GroupLootFrame1"), CreateFrame("Frame", "GroupLootFrame2")
+    first.rollID, second.rollID = 1, 2
+    second:Hide()
+    STUB.fire("START_LOOT_ROLL", 1)
+    local label = first.trailScoutVerdict
+    assert(label and label.text:find("NEED", 1, true) and label.text:find("TrailScout", 1, true), tostring(label and label.text))
+    assert(label.point[1] == "BOTTOMLEFT" and label.point[2] == first and label.point[3] == "TOPLEFT")
+    assert(second.trailScoutVerdict == nil, "a hidden roll frame gets no label")
+
+    -- The second roll opens in the other frame; the first frame is reused for a worse item.
+    second:Show()
+    first.rollID = 2
+    STUB.fire("START_LOOT_ROLL", 2)
+    assert(second.trailScoutVerdict.text:find("GREED", 1, true))
+    assert(first.trailScoutVerdict == label and label.text:find("GREED", 1, true), "the reused frame says the new verdict")
+
+    -- A frame whose roll the client no longer knows is cleared, and so is every frame once
+    -- roll advice is switched off.
+    first.rollID = 9
+    STUB.fire("START_LOOT_ROLL", 2)
+    assert(label.text == "", "a stale verdict stayed: " .. tostring(label.text))
+    slash("config")
+    STUB.click(TrailScoutOptionsFrame.checks.lootAdvice)
+    STUB.fire("START_LOOT_ROLL", 2)
+    assert(second.trailScoutVerdict.text == "")
   `);
 });
 
@@ -3541,6 +3680,36 @@ test("/scout quests: every quest open to the character, by XP, told apart as sol
     assert(not frame.shown)
     STUB.click(TrailScoutQuestsButton)
     assert(frame.shown and frame.page == "quests")
+  `);
+});
+
+test("/scout quests leaves out a quest that only leads to one already done or in the log", () => {
+  withAddon(ONE_ITEM + SURVEY + `
+    local q = STUB.questie.quests
+    -- 20 or 21 opens 22, done through 21: 20 is still "available" in the database.
+    q[20] = { name = "Word from the Other City", questLevel = 30, requiredLevel = 25, startedBy = { { 1 } }, xp = 800 }
+    q[22] = { name = "The Real Work", questLevel = 30, requiredLevel = 25, startedBy = { { 1 } }, xp = 4000,
+              preQuestSingle = { 20, 21 }, doable = false }
+    -- 23 points at a quest that is already in the log.
+    q[23] = { name = "Go See the Elder", questLevel = 30, requiredLevel = 25, startedBy = { { 1 } }, xp = 700,
+              nextQuestInChain = 17 }
+    -- 24 leads to a quest still to do: it stays.
+    q[24] = { name = "A Fresh Lead", questLevel = 30, requiredLevel = 25, startedBy = { { 1 } }, xp = 600,
+              nextQuestInChain = 10 }
+    -- 25 also opens 22, but has kills of its own: it still pays, so it stays.
+    q[25] = { name = "Thin the Pack", questLevel = 30, requiredLevel = 25, startedBy = { { 1 } }, xp = 2100,
+              objectives = { { { 4 } } } }
+    q[22].preQuestSingle = { 20, 21, 25 }
+    STUB.completedQuests = { 21, 22 }
+  `, LOGIN + `
+    login()
+    slash("quests")
+    local seen = {}
+    for _, row in ipairs(TrailScoutOptionsFrame.questRows) do if row.shown then seen[row.quest.id] = true end end
+    assert(not seen[20], "a lead-in to a finished quest is listed")
+    assert(not seen[23], "a lead-in to a quest in the log is listed")
+    assert(seen[24] and seen[10] and seen[12], "open quests must stay")
+    assert(seen[25], "a quest with work of its own was dropped")
   `);
 });
 

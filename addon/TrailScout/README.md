@@ -124,7 +124,9 @@ floating button, the addon list beside the minimap and `/scout config` open the 
   and **Clear arrow**, and a line saying whether Questie and TomTom are loaded.
 
 - **Settings**: a switch for the reminders as a whole and for each one (bags, durability,
-  talent points, ammo, pet), for the loot roll advice, for the tooltip score line and for the
+  talent points, ammo, pet), for the loot roll advice, for the tooltip score line, for an icon on the
+  nearest corpse with loot (off by default: it turns on the client's soft targeting, so the
+  "Interact with Target" key loots it, and unticking puts the game's settings back) and for the
   minimap button itself; the stat weights as an editable line with Apply and Reset; and
   buttons for the things you would otherwise type (copy the summary, start or clear the
   route, check your addons).
@@ -204,12 +206,12 @@ is stored under `errors`.
 | `questLog` | Quests in the log (`count`) and the log cap (`max`, absent when the client does not report it) |
 | `pace` | XP pacing: session start, seconds and XP, `xpPerHour` for the session and `recentXPPerHour` over about the last hour. A session survives `/reload` and ends after 30 minutes without a snapshot; rates appear after 5 minutes |
 | `equipment`, `bags` | Equipped items and bag contents, with stats |
-| `skills`, `recipes` | Professions and the recipes seen in each profession window, each recipe filed under the profession it belongs to, with what it makes (`makes`, `count`) and its `reagents` (item id, name, amount) when the client gives them |
+| `skills`, `recipes` | Professions and the recipes seen in each profession window, each recipe filed under the profession it belongs to, with what it makes (`makes`, `count`) and its `reagents` (item id, name, amount) when the client gives them; each list also has when (`at`) and at which skill (`rank`) it was read |
 | `casts` | Ability use since the date in `since`: `fights` (times combat started) and, for `player` and `pet`, every spell that went off by name with its count (`n`), spell id and last use (`at`). A known ability missing here was never used |
 | `talents`, `unspentTalentPoints` | Full talent trees (trait system, classic API as fallback). Trait nodes carry `desc` (the game's description), `open` (prerequisites met) and `canBuy` (a point can be spent on it now) |
 | `traitSystems`, `traitApi` | Every other trait system the client exposes, such as the Legacy perk trees, in the same shape as `talents`. While none is found, `traitApi` lists the client's trait-related API names so the gap can be diagnosed |
 | `spellbook`, `actionBars` | Known spells with rank, and what sits in each action slot |
-| `pet` | Name, family, level, XP, happiness (1 unhappy, 2 content, 3 happy) with its damage percentage, loyalty, the food types it eats, the abilities it knows with their rank (`abilities`) and its unspent training points (`trainingPoints`) |
+| `pet` | Name, family, level, XP, happiness (1 unhappy, 2 content, 3 happy) with its damage percentage, loyalty, the food types it eats, the abilities it knows with their rank (`abilities`) and its unspent training points (`trainingPoints`); when the client reports none, the names of its pet functions instead (`trainingApi`) |
 | `hearth` | Hearthstone bind location and cooldown left |
 | `reputations` | Every faction the Reputation pane lists: `standing` from 1 (Hated) to 8 (Exalted), with the points earned inside it (`value` of `max`). A header left collapsed in the pane hides its factions from the client, so it is kept by name with `collapsed` |
 | `mapSizes` | Width and height in yards of every zone map the client knows, so the offline tools can turn map percent into walking time |
@@ -313,7 +315,8 @@ weapon list yet, so their weapons are always scored. For rings and trinkets the 
 is the comparison; a two-hander is compared to main hand plus off hand.
 
 - **Loot rolls**: when a roll starts (or on `/scout <item link>`), the verdict (NEED or GREED,
-  a reason and the score difference) is printed in chat and stored in `lastRolls`.
+  a reason and the score difference) is printed in chat and stored in `lastRolls`. On a roll
+  it is also written over the roll window (the game's `GroupLootFrame`s).
 - **Tooltips**: every gear tooltip (bags, quest rewards, vendors, chat links) gets one line:
   - `TrailScout: +12.3 vs equipped (score 45.1)`: green above +0.5, red below -0.5, gray in
     between; adds `needs level N` when the item requires a higher level.

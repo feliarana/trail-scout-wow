@@ -94,6 +94,22 @@ class ProfessionTest(unittest.TestCase):
                 "recipes": {"Cooking": {"at": "x", "list": [{"name": "Old stew", "color": "trivial"}]}}}
         self.assertIn("new recipes needed", advice.profession_lines(snap)[1])
 
+    def test_a_list_read_many_skill_points_ago_is_called_old(self):
+        snap = {"skills": [{"name": "First Aid", "rank": 200, "max": 225}],
+                "recipes": {"First Aid": {"at": "x", "rank": 180, "list": [{"name": "Silk Bandage", "color": 2}]}}}
+        lines = "\n".join(advice.profession_lines(snap))
+        self.assertIn("read at skill 180, 20 points ago", lines)
+        snap["recipes"]["First Aid"]["rank"] = 195
+        self.assertNotIn("points ago", "\n".join(advice.profession_lines(snap)))
+        del snap["recipes"]["First Aid"]["rank"]  # lists saved by older versions carry no skill
+        self.assertNotIn("points ago", "\n".join(advice.profession_lines(snap)))
+
+    def test_pet_training_points_or_the_classic_total_when_the_client_is_silent(self):
+        self.assertEqual(advice.pet_training_note({"trainingPoints": 25}), "training points left: 25")
+        note = advice.pet_training_note({"level": 43, "loyalty": "(Nivel de lealtad 6) Mejor amigo"})
+        self.assertIn("215 in total at loyalty 6 (Classic rule", note)
+        self.assertIn("not reported by this client", advice.pet_training_note({"level": 43}))
+
     def test_gathering_skills_ignore_recipe_lists(self):
         snap = {"skills": [{"name": "Desuello", "rank": 120, "max": 150}, {"name": "Pesca", "rank": 5, "max": 75}],
                 "recipes": {"Pesca": {"at": "x", "list": [{"name": "Wool Bandage", "color": 1}]}}}

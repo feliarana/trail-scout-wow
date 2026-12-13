@@ -167,9 +167,7 @@ def character(Q, snap, hist):
             print("     " + " | ".join(x for x in (mood, f"eats: {diet}" if diet else None) if x))
         known = [" ".join(x for x in (a.get("name"), a.get("rank")) if x) for a in pet.get("abilities") or []]
         if known:
-            points = pet.get("trainingPoints")
-            left = f" | training points left: {points}" if points is not None else ""
-            print(f"     knows: {', '.join(known)}{left}")
+            print(f"     knows: {', '.join(known)} | {advice.pet_training_note(pet)}")
     # Forever uses the trait system: unspent points live in each tree's currency ("available"),
     # while UnitCharacterPoints (unspentTalentPoints) stays empty.
     unspent = snap.get("unspentTalentPoints") or 0

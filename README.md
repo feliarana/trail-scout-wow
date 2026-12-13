@@ -30,8 +30,8 @@ and reminders. Any class, Horde or Alliance. English and Spanish.
   `/scout route` walks you stop by stop with waypoints: objectives first, turn-ins last.
   Buttons under the floating button move to the next stop, go back, list the stops or clear
   the route with one click.
-- **Know what to roll.** NEED or GREED in chat on every loot roll, and a line on every gear
-  tooltip saying how much better or worse it is than what you wear.
+- **Know what to roll.** NEED or GREED in chat and over the roll window on every loot roll,
+  and a line on every gear tooltip saying how much better or worse it is than what you wear.
 - **Stop forgetting things.** A warning when your bags are almost full, your gear is about to
   break or you have a talent point to spend. Hunters also get low ammo and pet warnings; other
   classes are warned when their own supplies (soul shards, reagents) run low.

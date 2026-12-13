@@ -505,6 +505,15 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Stops updating the Scout macro; Write the macro turns it back on. Same as /scout macro off."] =
     "Deja de actualizar la macro Scout; Escribir la macro la vuelve a activar. Igual que /scout macro off."
   L["Nearest quest item"] = "Objeto de misión más cercano"
+  L["Icon on the nearest corpse with loot (the interact key loots it)"] =
+    "Icono sobre el cadáver con botín más cercano (la tecla de interactuar lo saquea)"
+  L["This client does not let addons change that setting."] = "Este cliente no deja que los addons cambien ese ajuste."
+  L["That setting cannot be changed in combat; try again after the fight."] =
+    "Ese ajuste no se puede cambiar en combate; prueba de nuevo después de la pelea."
+  L["Corpses with loot now show an icon when you are near. Give a key to Interact with Target in the game's key bindings to loot without clicking."] =
+    "Los cadáveres con botín ahora muestran un icono cuando estás cerca. Asigna una tecla a Interactuar con objetivo en los atajos de teclado del juego para saquear sin hacer clic."
+  L["Loot icon off: the game's settings are back as they were."] =
+    "Icono de botín desactivado: los ajustes del juego volvieron a como estaban."
   L["Points at the nearest thing an open quest asks you to pick up: the chest, plant or mob it comes from. Same as /whereis quest."] =
     "Apunta a lo más cercano que una misión abierta te pide recoger: el cofre, la planta o el enemigo del que sale. Igual que /whereis quest."
   L["%s tried to share %s with you, but an earlier quest is missing; Questie does not know that quest, so the chain cannot be shown."] =
@@ -694,6 +703,9 @@ local STAT_KEYS = {
   ITEM_MOD_SPELL_POWER_SHORT = "sp",
   ITEM_MOD_SPELL_HEALING_DONE_SHORT = "heal",
   ITEM_MOD_POWER_REGEN0_SHORT = "mp5",
+  -- The name Forever's GetItemStats uses for "Equip: Restores 2 mana per 5 sec."; without it
+  -- the stat was saved under its raw key and left out of every gear score.
+  ITEM_MOD_MANA_REGENERATION_SHORT = "mp5",
 }
 
 -- Forever's GetItemStats gives crit and hit in rating points (14 for "1% crit"), while the
@@ -1088,6 +1100,33 @@ local function adviseItem(link, attempt)
   table.insert(session.lastRolls, 1, { item = describeItem(link), verdict = verdict, reason = reason,
                                        delta = math.floor((delta or 0) * 10) / 10, at = date("%H:%M:%S") })
   while #session.lastRolls > 10 do table.remove(session.lastRolls) end
+end
+
+-- The same verdict written over each open roll window, so it is read where the dice are and
+-- not looked for in the chat. The game's roll frames are reused from roll to roll: every
+-- frame is written again each time, and one without a verdict is cleared.
+function session.rollLabels()
+  for i = 1, tonumber(NUM_GROUP_LOOT_FRAMES) or 4 do
+    local roll = _G["GroupLootFrame" .. i]
+    if type(roll) == "table" and roll.CreateFontString then
+      local verdict, reason
+      local shown = roll.IsShown == nil or try(roll.IsShown, roll)
+      local link = shown and roll.rollID and try(GetLootRollItemLink, roll.rollID)
+      if link and hasWeights() and setting("lootAdvice") then verdict, reason = judgeItem(link) end
+      local label = roll.trailScoutVerdict
+      if verdict and not label then
+        label = try(roll.CreateFontString, roll, nil, "OVERLAY", "GameFontNormalSmall")
+        if label then
+          pcall(label.SetPoint, label, "BOTTOMLEFT", roll, "TOPLEFT", 4, 2)
+          roll.trailScoutVerdict = label
+        end
+      end
+      if label then
+        local color = verdict == "NEED" and "|cff00ff00" or "|cffffd100"
+        pcall(label.SetText, label, verdict and ("TrailScout: " .. color .. T(verdict) .. "|r (" .. reason .. ")") or "")
+      end
+    end
+  end
 end
 
 
@@ -1663,6 +1702,7 @@ end
 -- Drop a profession whose saved list is a copy of another one's (data from older versions):
 -- the later capture is the wrong one.
 local function dropDuplicateRecipes(recipes)
+  recipes[""] = nil  -- a list saved before the client had named the profession
   local names = {}
   for name in pairs(recipes) do names[#names + 1] = name end
   for _, name in ipairs(names) do
@@ -1671,6 +1711,23 @@ local function dropDuplicateRecipes(recipes)
       if name ~= other and mine and theirs and #mine.list > 0 and sameRecipeNames(mine.list, theirs.list)
         and (mine.at or "") > (theirs.at or "") then
         recipes[name] = nil
+      end
+    end
+  end
+  -- An older, shorter list made only of another profession's recipes is that profession
+  -- read under the wrong name (Fishing holding last month's Leatherworking).
+  for _, name in ipairs(names) do
+    local mine = recipes[name]
+    for _, other in ipairs(names) do
+      local theirs = recipes[other]
+      if mine and theirs and name ~= other and #mine.list > 0 and #mine.list < #theirs.list
+         and (mine.at or "") < (theirs.at or "") then
+        local has, inside = {}, true
+        for _, recipe in ipairs(theirs.list) do has[recipe.name or ""] = true end
+        for _, recipe in ipairs(mine.list) do
+          if not has[recipe.name or ""] then inside = false break end
+        end
+        if inside then recipes[name] = nil mine = nil end
       end
     end
   end
@@ -1731,6 +1788,10 @@ local function captureTradeSkill()
   h.recipes = h.recipes or {}
   local now = date("%Y-%m-%d %H:%M")
   local byProfession = {}
+  local ranks = {}
+  for _, skill in ipairs(try(getSkills) or {}) do
+    if skill.name then ranks[skill.name] = tonumber(skill.rank) end
+  end
 
   -- Classic-era window: the list belongs to the open trade skill.
   local profession = try(GetTradeSkillLine)
@@ -1742,7 +1803,7 @@ local function captureTradeSkill()
       list[#list + 1] = { name = name, color = kind, makes = parts.makes, count = parts.count, reagents = parts.reagents }
     end
   end
-  if type(profession) == "string" and #list > 0 then byProfession[profession] = list end
+  if type(profession) == "string" and profession ~= "" and #list > 0 then byProfession[profession] = list end
 
   if not next(byProfession) and C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs then
     local base = C_TradeSkillUI.GetBaseProfessionInfo and try(C_TradeSkillUI.GetBaseProfessionInfo) or {}
@@ -1768,7 +1829,8 @@ local function captureTradeSkill()
     for other, saved in pairs(h.recipes) do
       if other ~= name and sameRecipeNames(recipes, saved.list) then copy = true end
     end
-    if not copy then h.recipes[name] = { at = now, list = recipes } end
+    -- The skill when the list was read: offline, a list read many points ago is known to be old.
+    if not copy then h.recipes[name] = { at = now, list = recipes, rank = ranks[name] } end
   end
   dropDuplicateRecipes(h.recipes)
 end
@@ -1828,10 +1890,31 @@ local function getPet()
     end
     if #abilities > 0 then pet.abilities = abilities end
   end)
-  pcall(function()
-    local total, spent = GetPetTrainingPoints()
-    pet.trainingPoints = total - spent
-  end)
+  -- The Classic call; Forever does not have it under that name, so C_PetInfo is tried too.
+  -- When neither answers, the names of the pet functions the client does have are saved, to
+  -- find the right one for the next version.
+  for attempt = 1, 2 do
+    local get = attempt == 1 and C_PetInfo and C_PetInfo.GetPetTrainingPoints or attempt == 2 and GetPetTrainingPoints
+    local total, spent = try(get)
+    if pet.trainingPoints == nil and type(total) == "number" then
+      pet.trainingPoints = total - (type(spent) == "number" and spent or 0)
+    end
+  end
+  if pet.trainingPoints == nil and session.petApi == nil then
+    local names = {}
+    for name, fn in pairs(type(C_PetInfo) == "table" and C_PetInfo or {}) do
+      if type(fn) == "function" then names[#names + 1] = "C_PetInfo." .. tostring(name) end
+    end
+    for name, fn in pairs(_G) do
+      if type(name) == "string" and type(fn) == "function"
+         and (name:find("TrainingPoint") or name:find("^GetPet") or name:find("PetTrain")) then
+        names[#names + 1] = name
+      end
+    end
+    table.sort(names)
+    session.petApi = #names > 0 and names or false  -- the global table is read once a session
+  end
+  if pet.trainingPoints == nil and session.petApi then pet.trainingApi = session.petApi end
   return pet
 end
 
@@ -2828,6 +2911,8 @@ frame:RegisterEvent("START_LOOT_ROLL")
 frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("TAXIMAP_OPENED")
 frame:RegisterEvent("TRADE_SKILL_SHOW")
+pcall(frame.RegisterEvent, frame, "NEW_RECIPE_LEARNED")
+pcall(frame.RegisterEvent, frame, "TRADE_SKILL_LIST_UPDATE")
 -- Events that can change an upkeep alert. Some may not exist on every client, so each
 -- registration is protected.
 local ALERT_EVENTS = {
@@ -2937,6 +3022,22 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
   elseif event == "START_LOOT_ROLL" then
     local link = try(GetLootRollItemLink, arg1)
     if link and hasWeights() and setting("lootAdvice") then adviseItem(link) end
+    -- The roll window opens, and the item's data can arrive, a moment after the event.
+    pcall(session.rollLabels)
+    if C_Timer then
+      C_Timer.After(0.3, function() pcall(session.rollLabels) end)
+      C_Timer.After(1.5, function() pcall(session.rollLabels) end)
+    end
+  elseif event == "NEW_RECIPE_LEARNED" or event == "TRADE_SKILL_LIST_UPDATE" then
+    -- A recipe learned while the profession window is open (or just closed) was missing from
+    -- the saved list until the window was opened again. Read once per burst of events.
+    if C_Timer and not session.recipeTimer then
+      session.recipeTimer = true
+      C_Timer.After(1, function()
+        session.recipeTimer = nil
+        pcall(captureTradeSkill)
+      end)
+    end
   elseif event == "QUEST_ACCEPTED" then
     pcall(onQuestAccepted, arg1, arg2)
   elseif event == "QUEST_DATA_LOAD_RESULT" then
@@ -6106,6 +6207,17 @@ local function entry(db, xpModule, questID, level, required, kind)
            xp = type(xp) == "number" and xp or 0, point = point, zone = info and info.name or nil }
 end
 
+-- True for a quest with nothing to kill, use or collect: all it does is send the character
+-- on to the next one.
+function survey.leadIn(db, questID)
+  local objectives = try(db.QueryQuestSingle, questID, "objectives")
+  if type(objectives) ~= "table" then return true end
+  for _, group in pairs(objectives) do
+    if type(group) == "table" and next(group) ~= nil then return false end
+  end
+  return true
+end
+
 -- Surveys the whole quest database. Returns the list, most XP first, or nil without Questie.
 function survey.build()
   local db = questieModule("QuestieDB")
@@ -6119,6 +6231,19 @@ function survey.build()
   local range = (C_QuestLog and try(C_QuestLog.GetTrivialRange)) or try(GetQuestGreenRange) or 8
   local have = {}
   for _, q in ipairs(session.questLog()) do if q.id then have[q.id] = true end end
+  -- A quest that only leads to one already done or in the log is a trip for nothing. Questie
+  -- hides the ones it has marked as such; the rest are found here, from the chain itself:
+  -- any of several quests opens the next one, and the ones not taken stay "available". Only
+  -- a quest with no objective of its own is dropped: one with work in it still pays for it.
+  local past, behind = {}, {}
+  for id in pairs(have) do past[id] = true end
+  for _, id in ipairs(try(getCompletedQuests) or {}) do past[id] = true end
+  for id in pairs(past) do
+    local before = try(db.QueryQuestSingle, id, "preQuestSingle")
+    for _, pre in pairs(type(before) == "table" and before or {}) do
+      if type(pre) == "number" then behind[pre] = true end
+    end
+  end
   local list = {}
   for id in pairs(db.QuestPointers) do
     local questLevel = not have[id] and try(db.QueryQuestSingle, id, "questLevel")
@@ -6131,8 +6256,10 @@ function survey.build()
          and not (type(maxLevel) == "number" and maxLevel > 0 and level > maxLevel)
          and try(db.IsDoable, id) == true and not try(db.IsRepeatable, id) then
         local kind = survey.kind(db, id)
+        local nextQuest = try(db.QueryQuestSingle, id, "nextQuestInChain")
         -- Battleground quests are left out: they are not a place to go and pick up XP.
-        if kind ~= "pvp" then list[#list + 1] = entry(db, xpModule, id, questLevel, required, kind) end
+        local passed = (behind[id] or (type(nextQuest) == "number" and past[nextQuest])) and survey.leadIn(db, id)
+        if kind ~= "pvp" and not passed then list[#list + 1] = entry(db, xpModule, id, questLevel, required, kind) end
       end
     end
   end
@@ -6288,6 +6415,7 @@ local OPTION_CHECKS = {
   { key = "alert_pet", label = "Pet dead, missing or unhappy (hunters)", indent = true },
   { key = "lootAdvice", label = "NEED / GREED advice in chat when a loot roll starts" },
   { key = "tooltip", label = "Score line on gear tooltips" },
+  { key = "lootIcon", label = "Icon on the nearest corpse with loot (the interact key loots it)" },
   { key = "minimap", label = "Minimap button" },
   { key = "floating", label = "Floating button (drag it anywhere on screen)" },
   { key = "routeBar", label = "Route buttons under the floating button", indent = true },
@@ -6328,12 +6456,60 @@ local function make(frameType, name, parent, template)
   return CreateFrame(frameType, name, parent)
 end
 
+-- An icon over the nearest corpse with loot. Addons are not told where a mob is, so no arrow
+-- can point at a corpse; the client's own soft targeting marks it and loots it with the
+-- "Interact with Target" key. It is off unless the player ticks it, and the values the
+-- client had before are kept in TrailScoutHistory.lootIconSaved and put back when unticked.
+session.LOOT_ICON_CVARS = { SoftTargetInteract = "3", SoftTargetIconInteract = "1", SoftTargetLowPriorityIcons = "1" }
+
+function session.lootIconOn()
+  local s = TrailScoutHistory and TrailScoutHistory.settings
+  return type(s) == "table" and s.lootIcon == true
+end
+
+function session.setLootIcon(on)
+  local get = GetCVar or (C_CVar and C_CVar.GetCVar)
+  local set = SetCVar or (C_CVar and C_CVar.SetCVar)
+  if not (get and set) then
+    say(T("This client does not let addons change that setting."))
+    return false
+  end
+  if InCombatLockdown and InCombatLockdown() then
+    say(T("That setting cannot be changed in combat; try again after the fight."))
+    return false
+  end
+  local h = history()
+  if on then
+    h.lootIconSaved = h.lootIconSaved or {}
+    for cvar, value in pairs(session.LOOT_ICON_CVARS) do
+      if h.lootIconSaved[cvar] == nil then h.lootIconSaved[cvar] = tostring(try(get, cvar) or "") end
+      pcall(set, cvar, value)
+    end
+    say(T("Corpses with loot now show an icon when you are near. Give a key to Interact with Target in the game's key bindings to loot without clicking."))
+  else
+    -- A value the player changed meanwhile is theirs: only ours goes back.
+    for cvar, value in pairs(session.LOOT_ICON_CVARS) do
+      local was = h.lootIconSaved and h.lootIconSaved[cvar]
+      if was and was ~= "" and tostring(try(get, cvar)) == value then pcall(set, cvar, was) end
+    end
+    h.lootIconSaved = nil
+    say(T("Loot icon off: the game's settings are back as they were."))
+  end
+  setSetting("lootIcon", on)
+  return true
+end
+
 local function optionValue(key)
   if key == "alerts" then return alertSettings().enabled and true or false end
+  if key == "lootIcon" then return session.lootIconOn() end
   return setting(key)
 end
 
 local function setOption(key, value)
+  if key == "lootIcon" then
+    session.setLootIcon(value)
+    return
+  end
   if key == "alerts" then
     alertSettings().enabled = value and true or false
   else
@@ -6590,9 +6766,12 @@ local function buildOptions()
     label:SetText(T(option.label))
     check.label = label
     local key = option.key
-    check:SetScript("OnClick", function(self) setOption(key, self:GetChecked() and true or false) end)
+    check:SetScript("OnClick", function(self)
+      setOption(key, self:GetChecked() and true or false)
+      self:SetChecked(optionValue(key))  -- a switch that could not change shows what it is
+    end)
     frame.checks[key] = check
-    y = y - 26
+    y = y - 24  -- fourteen rows, the weights and the action buttons fit the page at this step
   end
 
   -- Stat weights: the line "/scout weights" takes, editable in place.

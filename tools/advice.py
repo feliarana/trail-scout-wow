@@ -160,6 +160,25 @@ def recipe_cost_lines(snap, prices, ah_cut=0.05, item_names=None):
     return lines
 
 
+# Skill points gained since a recipe list was read before it is called old.
+STALE_RECIPE_POINTS = 10
+
+
+def pet_training_note(pet):
+    """What to say about a pet's training points. The addon saves how many are left when the
+    client reports them; Forever has not so far, and then only Classic's total can be given."""
+    points = pet.get("trainingPoints")
+    if points is not None:
+        return f"training points left: {points}"
+    loyalty = re.search(r"\d+", str(pet.get("loyalty") or ""))
+    level = pet.get("level")
+    if loyalty and isinstance(level, int):
+        total = level * (int(loyalty.group()) - 1)
+        return (f"training points left: not reported by this client; {total} in total at loyalty "
+                f"{loyalty.group()} (Classic rule: level x (loyalty - 1)), what is spent is unknown")
+    return "training points left: not reported by this client"
+
+
 def profession_lines(snap, level=None):
     lines = []
     recipes = snap.get("recipes") or {}
@@ -192,6 +211,12 @@ def profession_lines(snap, level=None):
                          "new recipes needed to keep skilling (trainer or vendor)")
         elif rank:
             lines.append("    recipes not captured yet: open the profession window once, then /reload")
+        # The addon saves the skill the list was read at. Many points later, recipes trained
+        # since may be missing: the client only hands the list over with the window open.
+        read_at = known.get("rank")
+        if known.get("list") and isinstance(read_at, (int, float)) and rank - read_at >= STALE_RECIPE_POINTS:
+            lines.append(f"    !! this list was read at skill {int(read_at)}, {int(rank - read_at)} points ago: recipes "
+                         "learned since may be missing. Open the profession window once, then /reload")
         if known.get("list") and not any(r.get("reagents") for r in known["list"]):
             lines.append("    no materials saved for these recipes: open the profession window once, "
                          "then /reload, to cost them")
