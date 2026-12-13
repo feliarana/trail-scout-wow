@@ -11,6 +11,14 @@ is uploaded to CurseForge.
   character are left out (`/scout quests high` shows them, `level` hides them again). By XP
   they led the list, ahead of everything that can be done now. The tooltip of a row opens
   beside the window instead of over the buttons above the list.
+- The Quests tab shows and filters by the game's own quest level once the game has answered
+  for a quest; the tooltip says what the quest database had. The database had The Super
+  Egg-O-Matic at level 60 where the client has it at 47. The game is asked about the rows in
+  view under the current filters, and about the best paid quests hidden for their level, not
+  only the first 200 by XP. A quest the game says it does not have is listed last.
+- A quest a party member could not share for a missing prerequisite is recognised through
+  whatever string the client has for it, so it works in English and every other language, not
+  only through the Spanish text seen in game.
 - `/scout quests` leaves out a quest that only sends the character on to one already done or
   in the log, when the quest database had not marked it as such.
 - A recipe learned while the profession window is open, or from a trainer, is read again

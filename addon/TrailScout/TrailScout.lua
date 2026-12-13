@@ -278,8 +278,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Low on %s: %d left."] = "Queda poco de %s: %d."
   L["Pet dead, missing or unhappy (hunters)"] =
     "Mascota muerta, ausente o descontenta (cazadores)"
-  L["NEED / GREED advice in chat when a loot roll starts"] =
-    "Consejo de NECESIDAD / CODICIA en el chat cuando empieza una tirada de botín"
+  L["NEED / GREED advice when a loot roll starts (chat and roll window)"] =
+    "Consejo de NECESIDAD / CODICIA cuando empieza una tirada (chat y ventana de dados)"
   L["Score line on gear tooltips"] =
     "Línea de puntaje en los tooltips de equipo"
   L["Minimap button"] =
@@ -428,6 +428,7 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Quests done inside a dungeon or a raid."] = "Misiones que se hacen dentro de un calabozo o una banda."
   L["Level %d, from level %d. %s."] = "Nivel %d, desde el nivel %d. %s."
   L["My level"] = "A mi nivel"
+  L["The level is the game's own; the quest database says %d."] = "El nivel es el del juego; la base de misiones dice %d."
   L["Leaves out quests four or more levels above you. Untick it to see every quest the game would give you."] =
     "Deja afuera las misiones cuatro o más niveles por encima del tuyo. Destíldala para ver todas las que el juego te daría."
   L["%d more are well above your level: untick \"My level\"."] = "Hay %d más muy por encima de tu nivel: destilda \"A mi nivel\"."
@@ -439,8 +440,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "Esta lista necesita el addon Questie: es el que sabe qué misiones tienes disponibles."
   L["%d quests you can pick up now: %d solo, %d group, %d dungeon. Showing %d. Reward: + is the gain over what you wear, - nothing better, ? the game has not said yet."] =
     "%d misiones que puedes tomar ahora: %d solo, %d de grupo, %d de calabozo. Se muestran %d. Recompensa: + es la mejora sobre lo que llevas, - nada mejor, ? el juego todavía no lo dijo."
-  L["/scout quests [xp|items|zone] [solo|group|dungeon|all]: every quest you could pick up now, anywhere in the world, ordered by XP, by how much its reward improves your gear or by zone, with solo, group and dungeon quests told apart. Needs Questie."] =
-    "/scout quests [xp|items|zone] [solo|group|dungeon|all]: todas las misiones que podrías tomar ahora, en cualquier parte del mundo, ordenadas por XP, por cuánto mejora tu equipo su recompensa o por zona, distinguiendo las de solo, de grupo y de calabozo. Necesita Questie."
+  L["/scout quests [xp|items|zone] [solo|group|dungeon|all] [level|high]: every quest you could pick up now, anywhere in the world, ordered by XP, by how much its reward improves your gear or by zone, with solo, group and dungeon quests told apart. Needs Questie."] =
+    "/scout quests [xp|items|zone] [solo|group|dungeon|all] [level|high]: todas las misiones que podrías tomar ahora, en cualquier parte del mundo, ordenadas por XP, por cuánto mejora tu equipo su recompensa o por zona, distinguiendo las de solo, de grupo y de calabozo. Necesita Questie."
   L["Restart route"] = "Reiniciar ruta"
   L["Stop on map"] = "Parada en el mapa"
   L["Route buttons under the floating button"] = "Botones de ruta debajo del botón flotante"
@@ -4989,7 +4990,22 @@ end
 -- first, whatever the order of its two placeholders, then the Spanish text seen in game.
 share.RECIPIENT_STRINGS = { "ERR_QUEST_PUSH_PREREQUISITE_TO_RECIPIENT_S" }
 function share.recipientMatch(text)
-  for _, key in ipairs(share.RECIPIENT_STRINGS) do
+  -- The name above is the one modern clients use; whatever this client calls its
+  -- "prerequisite" share errors is looked up once, so the message is recognised in every
+  -- language without its text being known here.
+  if not share.recipientKeys then
+    local keys, seen = {}, {}
+    for _, key in ipairs(share.RECIPIENT_STRINGS) do keys[#keys + 1] = key seen[key] = true end
+    for name, value in pairs(_G) do
+      if type(name) == "string" and type(value) == "string" and not seen[name]
+         and name:find("^ERR_QUEST_PUSH_") and name:find("PREREQ") then
+        keys[#keys + 1] = name
+      end
+    end
+    table.sort(keys, function(a, b) return (seen[a] and 0 or 1) .. a < (seen[b] and 0 or 1) .. b end)
+    share.recipientKeys = keys
+  end
+  for _, key in ipairs(share.recipientKeys) do
     local template = _G[key]
     if type(template) == "string" then
       local order = {}
@@ -6003,7 +6019,7 @@ local HELP_LINES = {
   "/scout abilities: lists what you have learned, each ability with its highest rank, and your skills with their level.",
   "/scout alerts [on|off]: warnings for bags, durability, talent points, and ammo and pet for hunters.",
   "/scout route [next|<n>|list|map <n>|path on/off|clear]: walk the loaded route, one TomTom waypoint per stop; list prints every stop, map <n> opens the world map on one and path chooses whether Shortest Path Forever shows the way. /scout import <TSR1 line>: load the route an AI chat gave you.",
-  "/scout quests [xp|items|zone] [solo|group|dungeon|all]: every quest you could pick up now, anywhere in the world, ordered by XP, by how much its reward improves your gear or by zone, with solo, group and dungeon quests told apart. Needs Questie.",
+  "/scout quests [xp|items|zone] [solo|group|dungeon|all] [level|high]: every quest you could pick up now, anywhere in the world, ordered by XP, by how much its reward improves your gear or by zone, with solo, group and dungeon quests told apart. Needs Questie.",
   "/scout share: sends the loaded route to your group; members with TrailScout take it with /scout share accept, everyone else sees the current stop in party chat.",
   "/scout ready: says in party chat what you are short of before a dungeon (gear, bags, supplies, drinks); members with TrailScout answer with theirs.",
   "/scout macro: writes a macro named Scout that targets, marks and attacks the mobs of your quests. /scout macro noattack only targets and marks; /scout macro off stops updating it. /scout macro add <name> puts a mob of your choice in it (your target when no name is given); /scout macro targets opens a window for the list.",
@@ -6092,6 +6108,7 @@ local survey = { sort = "xp", show = { solo = true, group = true, dungeon = true
                  ROWS = 200,   -- quests listed at most, and asked of the game per survey
                  nearLevel = true,  -- leave out quests more than ABOVE levels over the character
                  ABOVE = 3,
+                 HIGH_ASKED = 100,  -- hidden quests above that level the game is asked about
                  requested = {}, missing = {}, picked = {} }
 session.survey = survey
 
@@ -6187,18 +6204,45 @@ end
 -- whether it knows the quest, and what it rewards. The rest stay unknown.
 function survey.fillRewards()
   local pending = false
-  for i, e in ipairs(survey.list or {}) do
+  -- The rows on screen are the ones asked about: with a filter on they are not the first of
+  -- the whole list, and a row never asked about stayed unconfirmed.
+  for i, e in ipairs(survey.view()) do
     if i > survey.ROWS then break end
     survey.ask(e.id)
     e.confirmed = survey.confirmed(e.id)
     e.missing = survey.missing[e.id]
+    survey.gameLevel(e)
     if not e.confirmed and not e.missing and survey.requested[e.id] then pending = true end
     e.items = survey.rewards(e.id)
     local best, waiting = survey.bestReward(e.items)
     e.best = best
     if waiting or (e.items and #e.items == 0) then pending = true end
   end
+  -- Quests hidden for their level are asked about too, the best paid first: one the database
+  -- places far above the character may be within reach by the game's own level.
+  local asked = 0
+  for _, e in ipairs(survey.nearLevel and survey.list or {}) do
+    if asked >= survey.HIGH_ASKED then break end
+    if survey.tooHigh(e) then
+      asked = asked + 1
+      survey.ask(e.id)
+      e.confirmed = survey.confirmed(e.id)
+      e.missing = survey.missing[e.id]
+      survey.gameLevel(e)
+    end
+  end
   return pending
+end
+
+-- The quest database is Classic's with corrections and has levels Forever changed; once the
+-- game holds the quest, its own level is the one shown and filtered by.
+function survey.gameLevel(e)
+  local real = e.confirmed and C_QuestLog and C_QuestLog.GetQuestDifficultyLevel
+    and try(C_QuestLog.GetQuestDifficultyLevel, e.id)
+  if type(real) == "number" and real > 0 and real ~= e.level then
+    e.dbLevel = e.dbLevel or e.level
+    e.level = real
+  end
 end
 
 -- One quest of the survey: where it starts, what it pays and what it takes.
@@ -6283,15 +6327,25 @@ function survey.build()
   for id in pairs(survey.picked) do
     if not open[id] then survey.picked[id] = nil end
   end
-  -- Reward data arrives from the server a moment after it is asked for: read it again then.
+  survey.refill()
+  return list
+end
+
+-- Asks the game about the rows now in view and reads its answers. Reward data arrives from
+-- the server a moment after it is asked for, so it is read again a few times. Run after a
+-- survey, and again when a filter or the order changes what is in view.
+function survey.refill()
+  local list = survey.list
+  if not list then return end
+  survey.run = (survey.run or 0) + 1
+  local run = survey.run
   local function later(attempt)
-    if survey.list ~= list then return end
+    if survey.list ~= list or survey.run ~= run then return end
     local pending = survey.fillRewards()
     if survey.onUpdate then survey.onUpdate() end
     if pending and attempt < 3 and C_Timer then C_Timer.After(2, function() later(attempt + 1) end) end
   end
   if survey.fillRewards() and C_Timer then C_Timer.After(2, function() later(1) end) end
-  return list
 end
 
 -- The surveyed quests the filters let through, in the chosen order.
@@ -6308,18 +6362,22 @@ function survey.view()
       out[#out + 1] = e
     end
   end
+  -- A quest the game says it does not have goes last in every order.
   local function byXp(a, b)
+    if (a.missing == true) ~= (b.missing == true) then return b.missing == true end
     if a.xp ~= b.xp then return a.xp > b.xp end
     return a.id < b.id
   end
   if survey.sort == "items" then
     table.sort(out, function(a, b)
+      if (a.missing == true) ~= (b.missing == true) then return b.missing == true end
       local da, db = a.best and a.best.delta or 0, b.best and b.best.delta or 0
       if da ~= db then return da > db end
       return byXp(a, b)
     end)
   elseif survey.sort == "zone" then
     table.sort(out, function(a, b)
+      if (a.missing == true) ~= (b.missing == true) then return b.missing == true end
       if (a.zone or "~") ~= (b.zone or "~") then return (a.zone or "~") < (b.zone or "~") end
       return byXp(a, b)
     end)
@@ -6434,7 +6492,7 @@ local OPTION_CHECKS = {
   { key = "alert_ammo", label = "Low ammo or class supplies (shards, reagents)", indent = true },
   { key = "alert_buffs", label = "Class buff, weapon imbue or shield missing", indent = true },
   { key = "alert_pet", label = "Pet dead, missing or unhappy (hunters)", indent = true },
-  { key = "lootAdvice", label = "NEED / GREED advice in chat when a loot roll starts" },
+  { key = "lootAdvice", label = "NEED / GREED advice when a loot roll starts (chat and roll window)" },
   { key = "tooltip", label = "Score line on gear tooltips" },
   { key = "lootIcon", label = "Icon on the nearest corpse with loot (the interact key loots it)" },
   { key = "minimap", label = "Minimap button" },
@@ -7196,6 +7254,9 @@ local function buildOptions()
       GameTooltip:SetPoint("TOPLEFT", frame, "TOPRIGHT", 2, -60)
       GameTooltip:AddLine(e.title)
       GameTooltip:AddLine(string.format(T("Level %d, from level %d. %s."), e.level, e.required, T(survey.KINDS[e.kind])), 1, 1, 1)
+      if e.dbLevel then
+        GameTooltip:AddLine(string.format(T("The level is the game's own; the quest database says %d."), e.dbLevel), 0.6, 0.6, 0.6, true)
+      end
       GameTooltip:AddLine(e.point and string.format("%s, %s %.1f, %.1f", e.point.name, e.zone or "?", e.point.x, e.point.y)
         or T("Where it starts is not in the database: an item or an event starts it."), 1, 1, 1, true)
       if e.items and #e.items > 0 then
@@ -7223,6 +7284,13 @@ local function buildOptions()
   -- rebuild = survey the database again; without it only the order and the filters change.
   frame.refreshQuests = function(rebuild)
     if rebuild or not survey.list then survey.build() end
+    -- A filter or another order brings other rows into view: ask the game about those too.
+    local key = table.concat({ survey.sort, tostring(survey.nearLevel), tostring(survey.show.solo),
+                               tostring(survey.show.group), tostring(survey.show.dungeon) }, " ")
+    if frame.questsKey ~= key then
+      frame.questsKey = key
+      if not rebuild then survey.refill() end
+    end
     for sort, b in pairs(frame.questSorts) do
       if sort == survey.sort then b:LockHighlight() else b:UnlockHighlight() end
     end

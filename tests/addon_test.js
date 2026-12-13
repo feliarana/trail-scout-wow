@@ -1814,6 +1814,36 @@ test("the settings window is in Spanish on an esMX client", () => {
   `);
 });
 
+test("what this version added reads in English on an English client and in Spanish on esMX", () => {
+  const check = `
+    login()
+    slash("quests")
+    local frame = TrailScoutOptionsFrame
+    local tools = {}
+    for _, b in ipairs(frame.toolButtons) do tools[b.text] = true end
+    local function has(text) for _, line in ipairs(STUB.chat) do if line:find(text, 1, true) then return true end end end
+    assert(frame.questsLevel.label.text == WANT.level, tostring(frame.questsLevel.label.text))
+    assert(frame.checks.lootIcon.label.text:find(WANT.icon, 1, true), frame.checks.lootIcon.label.text)
+    assert(frame.checks.lootAdvice.label.text:find(WANT.advice, 1, true), frame.checks.lootAdvice.label.text)
+    assert(frame.findQuest.text == WANT.nearest, tostring(frame.findQuest.text))
+    assert(tools[WANT.stop] and tools[WANT.attack], "the macro buttons are missing or not translated")
+    assert(frame.questsSummary:GetText():find(WANT.summary, 1, true), frame.questsSummary:GetText())
+    STUB.clearChat()
+    slash("help")
+    assert(has("[level|high]"), "the help does not name the level words")
+    assert(has(WANT.help), "the help is not in the client's language")
+  `;
+  withAddon(ONE_ITEM + SURVEY + `
+    WANT = { level = "My level", icon = "Icon on the nearest corpse", advice = "roll window", nearest = "Nearest quest item",
+             stop = "Stop the macro", attack = "Macro attack on/off", summary = "quests you can pick up now", help = "every quest you could pick up now" }
+  `, LOGIN + check);
+  withAddon(ONE_ITEM + SURVEY + `
+    STUB.locale = "esMX"
+    WANT = { level = "A mi nivel", icon = "Icono sobre el cadáver", advice = "ventana de dados", nearest = "Objeto de misión más cercano",
+             stop = "Detener la macro", attack = "Ataque de la macro sí/no", summary = "misiones que puedes tomar ahora", help = "todas las misiones que podrías tomar ahora" }
+  `, LOGIN + check);
+});
+
 test("if the window cannot be built, /scout config falls back to the help in chat", () => {
   withAddon(ONE_ITEM, LOGIN + `
     local realCreateFrame = CreateFrame
@@ -3568,6 +3598,24 @@ test("quest share blocked by a prerequisite: the sharer sees the chain, the memb
   `);
 });
 
+test("a failed share is recognised on an English client, whatever the client calls its string", () => {
+  withAddon(ONE_ITEM + PREREQ_CHAIN + `
+    -- Not the name the addon knows, and not the Spanish text it has seen.
+    ERR_QUEST_PUSH_NEEDS_PREREQS_RECIPIENT = '%s could not share the quest "%s". You must complete its required quests first.'
+    ERR_QUEST_PUSH_ACCEPTED_S = "%s has accepted your quest."
+  `, LOGIN + `
+    login()
+    STUB.inGroup = true
+    STUB.clearChat()
+    STUB.fire("CHAT_MSG_SYSTEM", 'Porla could not share the quest "Chain Three". You must complete its required quests first.')
+    assert(STUB.said("Porla tried to share Chain Three with you. Earlier quests missing: 2."), "the English line was not recognised")
+    assert(STUB.said("Chain One (100) - First Giver"), "no chain start")
+    STUB.clearChat()
+    STUB.fire("CHAT_MSG_SYSTEM", "Porla has accepted your quest.")
+    assert(#STUB.chat == 0, "another share message was taken for a failed one")
+  `);
+});
+
 test("a quest shared with us fails on a prerequisite: the game's message alone names the chain", () => {
   withAddon(ONE_ITEM + PREREQ_CHAIN, LOGIN + `
     login()
@@ -3742,6 +3790,44 @@ test("/scout quests hides quests well above the character until asked for them",
     assert(not ids()[30] and frame.questsLevel:GetChecked())
     slash("quests altas")
     assert(ids()[30] and not frame.questsLevel:GetChecked())
+  `);
+});
+
+test("/scout quests shows and filters by the game's own quest level, and lists a quest it lacks last", () => {
+  withAddon(ONE_ITEM + SURVEY + `
+    local q = STUB.questie.quests
+    -- The database says 60; Forever made it a level 32 quest. And the other way round.
+    q[30] = { name = "The Super Egg-O-Matic", questLevel = 60, requiredLevel = 28, startedBy = { { 1 } }, xp = 4950 }
+    q[31] = { name = "Head of the Obliterator", questLevel = 31, requiredLevel = 28, startedBy = { { 1 } }, xp = 4100 }
+    KNOWN = { [30] = "The Super Egg-O-Matic", [31] = "Head of the Obliterator", [12] = "Into the Depths" }
+    REAL = { [30] = 32, [31] = 50, [12] = 33 }
+    C_QuestLog.RequestLoadQuestByID = function() end
+    function C_QuestLog.GetTitleForQuestID(id) return KNOWN[id] end
+    function C_QuestLog.GetQuestDifficultyLevel(id) return REAL[id] or 0 end
+  `, LOGIN + `
+    login()
+    slash("quests")
+    local frame = TrailScoutOptionsFrame
+    local function row(id)
+      for _, r in ipairs(frame.questRows) do if r.shown and r.quest.id == id then return r end end
+    end
+    assert(row(30) and row(30).label:GetText():find("[32]", 1, true), "a quest hidden for its database level is shown at the game's")
+    assert(row(30).quest.dbLevel == 60)
+    assert(not row(31), "a quest the game places far above the character is hidden")
+    assert(row(12) and row(12).quest.dbLevel == nil, "the same level is not a correction")
+    assert(row(10) and row(10).label:GetText():find("[30]", 1, true), "no answer from the game keeps the database's level")
+
+    -- The best paid quest goes to the bottom once the game says it has no such quest.
+    assert(frame.questRows[1].quest.id == 12)
+    STUB.fire("QUEST_DATA_LOAD_RESULT", 12, false)
+    frame.refreshQuests()
+    local last
+    for _, r in ipairs(frame.questRows) do if r.shown then last = r end end
+    assert(last.quest.id == 12 and frame.questRows[1].quest.id == 30, "a quest the game lacks leads the list")
+    slash("quests zone")
+    last = nil
+    for _, r in ipairs(frame.questRows) do if r.shown then last = r end end
+    assert(last.quest.id == 12, "and in every order")
   `);
 });
 
