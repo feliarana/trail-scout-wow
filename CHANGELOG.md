@@ -7,6 +7,10 @@ is uploaded to CurseForge.
 
 - The NEED or GREED verdict is now also written over the roll window itself, beside the dice,
   not only in chat.
+- The Quests tab has a "My level" tick, on by default: quests four or more levels above the
+  character are left out (`/scout quests high` shows them, `level` hides them again). By XP
+  they led the list, ahead of everything that can be done now. The tooltip of a row opens
+  beside the window instead of over the buttons above the list.
 - `/scout quests` leaves out a quest that only sends the character on to one already done or
   in the log, when the quest database had not marked it as such.
 - A recipe learned while the profession window is open, or from a trainer, is read again

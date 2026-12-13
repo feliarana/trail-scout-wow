@@ -3714,6 +3714,37 @@ test("/scout quests leaves out a quest that only leads to one already done or in
   `);
 });
 
+test("/scout quests hides quests well above the character until asked for them", () => {
+  withAddon(ONE_ITEM + SURVEY + `
+    local q = STUB.questie.quests
+    -- Open from level 1 but made for level 60: most XP of all, and nothing to do with it yet.
+    q[30] = { name = "The Horde Needs You!", questLevel = 60, requiredLevel = 1, startedBy = { { 1 } }, xp = 9950 }
+    q[31] = { name = "Three Above", questLevel = 33, requiredLevel = 28, startedBy = { { 1 } }, xp = 4100 }
+  `, LOGIN + `
+    login()
+    slash("quests")
+    local frame = TrailScoutOptionsFrame
+    local function ids()
+      local out = {}
+      for _, row in ipairs(frame.questRows) do if row.shown then out[row.quest.id] = true end end
+      return out
+    end
+    assert(frame.questsLevel:GetChecked(), "the level filter is on by default")
+    assert(not ids()[30] and ids()[31] and ids()[12], "three levels above stays, thirty does not")
+    assert(frame.questsSummary:GetText():find("1 more are well above your level", 1, true), frame.questsSummary:GetText())
+
+    STUB.click(frame.questsLevel)
+    assert(ids()[30] and frame.questRows[1].quest.id == 30, "unticked, the highest quest leads the list")
+    assert(not frame.questsSummary:GetText():find("well above", 1, true))
+
+    -- The words of the command do the same.
+    slash("quests level")
+    assert(not ids()[30] and frame.questsLevel:GetChecked())
+    slash("quests altas")
+    assert(ids()[30] and not frame.questsLevel:GetChecked())
+  `);
+});
+
 test("/scout quests: a reward the game knows is scored against what is worn", () => {
   withAddon(GEAR + SURVEY + `
     C_QuestLog.RequestLoadQuestByID = function(id) LOADED = (LOADED or 0) + 1 end

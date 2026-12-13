@@ -427,6 +427,10 @@ if clientLocale == "esMX" or clientLocale == "esES" then
     "Misiones que el juego marca como de grupo, y misiones que piden un élite."
   L["Quests done inside a dungeon or a raid."] = "Misiones que se hacen dentro de un calabozo o una banda."
   L["Level %d, from level %d. %s."] = "Nivel %d, desde el nivel %d. %s."
+  L["My level"] = "A mi nivel"
+  L["Leaves out quests four or more levels above you. Untick it to see every quest the game would give you."] =
+    "Deja afuera las misiones cuatro o más niveles por encima del tuyo. Destíldala para ver todas las que el juego te daría."
+  L["%d more are well above your level: untick \"My level\"."] = "Hay %d más muy por encima de tu nivel: destilda \"A mi nivel\"."
   L["Where it starts is not in the database: an item or an event starts it."] =
     "Dónde empieza no está en la base de datos: la inicia un objeto o un evento."
   L["The game has not said what this quest rewards."] = "El juego todavía no dijo qué recompensa da esta misión."
@@ -6086,6 +6090,8 @@ end
 do  -- one scope: the file is close to Lua's limit of 200 top-level locals
 local survey = { sort = "xp", show = { solo = true, group = true, dungeon = true },
                  ROWS = 200,   -- quests listed at most, and asked of the game per survey
+                 nearLevel = true,  -- leave out quests more than ABOVE levels over the character
+                 ABOVE = 3,
                  requested = {}, missing = {}, picked = {} }
 session.survey = survey
 
@@ -6289,10 +6295,18 @@ function survey.build()
 end
 
 -- The surveyed quests the filters let through, in the chosen order.
+-- True for a quest too far above the character to do now. Ordered by XP those came first,
+-- ahead of everything that can be done.
+function survey.tooHigh(e)
+  return (e.level or 0) > (UnitLevel("player") or 0) + survey.ABOVE
+end
+
 function survey.view()
   local out = {}
   for _, e in ipairs(survey.list or {}) do
-    if survey.show[e.kind == "raid" and "dungeon" or e.kind] then out[#out + 1] = e end
+    if survey.show[e.kind == "raid" and "dungeon" or e.kind] and not (survey.nearLevel and survey.tooHigh(e)) then
+      out[#out + 1] = e
+    end
   end
   local function byXp(a, b)
     if a.xp ~= b.xp then return a.xp > b.xp end
@@ -6323,10 +6337,12 @@ function survey.rewardText(e)
   return "|cff9d9d9d?|r"
 end
 
--- "/scout quests [xp|items|zone] [solo|group|dungeon|all]": the order, and one kind only.
+-- "/scout quests [xp|items|zone] [solo|group|dungeon|all] [level|high]": the order, one kind
+-- only, and with or without the quests well above the character.
 local WORDS = { xp = "xp", items = "items", item = "items", objetos = "items", zone = "zone", zona = "zone",
                 solo = "solo", group = "group", grupo = "group", elite = "group", dungeon = "dungeon",
-                calabozo = "dungeon", mazmorra = "dungeon", all = "all", todo = "all", todas = "all" }
+                calabozo = "dungeon", mazmorra = "dungeon", all = "all", todo = "all", todas = "all",
+                level = "level", nivel = "level", high = "high", altas = "high", alto = "high" }
 function survey.set(arg)
   for word in tostring(arg or ""):gmatch("%S+") do
     local what = WORDS[fold(word)]
@@ -6334,6 +6350,8 @@ function survey.set(arg)
       survey.sort = what
     elseif what == "all" then
       survey.show = { solo = true, group = true, dungeon = true }
+    elseif what == "level" or what == "high" then
+      survey.nearLevel = what == "level"
     elseif what then
       survey.show = { [what] = true }
     end
@@ -7104,7 +7122,7 @@ local function buildOptions()
   for index, kind in ipairs({ "solo", "group", "dungeon" }) do
     local check = tip(make("CheckButton", nil, questsPage, "UICheckButtonTemplate"), checkTexts[kind][2])
     check:SetSize(24, 24)
-    check:SetPoint("TOPLEFT", (index - 1) * 150, -28)
+    check:SetPoint("TOPLEFT", ({ 0, 80, 210 })[index], -28)
     check.label = questsPage:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     check.label:SetPoint("LEFT", check, "RIGHT", 2, 0)
     check.label:SetText(checkTexts[kind][1])
@@ -7114,6 +7132,17 @@ local function buildOptions()
     end)
     frame.questChecks[kind] = check
   end
+  frame.questsLevel = tip(make("CheckButton", nil, questsPage, "UICheckButtonTemplate"),
+    T("Leaves out quests four or more levels above you. Untick it to see every quest the game would give you."))
+  frame.questsLevel:SetSize(24, 24)
+  frame.questsLevel:SetPoint("TOPLEFT", 310, -28)
+  frame.questsLevel.label = questsPage:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  frame.questsLevel.label:SetPoint("LEFT", frame.questsLevel, "RIGHT", 2, 0)
+  frame.questsLevel.label:SetText(T("My level"))
+  frame.questsLevel:SetScript("OnClick", function(self)
+    survey.nearLevel = self:GetChecked() and true or false
+    frame.refreshQuests()
+  end)
   frame.questsSummary = questsPage:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   frame.questsSummary:SetPoint("TOPLEFT", 0, -58)
   frame.questsSummary:SetWidth(560)
@@ -7161,7 +7190,10 @@ local function buildOptions()
     row:SetScript("OnEnter", function(self)
       local e = self.quest
       if not (e and GameTooltip) then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      -- Beside the window: anchored to the row it covered the buttons above the list.
+      GameTooltip:SetOwner(self, "ANCHOR_NONE")
+      GameTooltip:ClearAllPoints()
+      GameTooltip:SetPoint("TOPLEFT", frame, "TOPRIGHT", 2, -60)
       GameTooltip:AddLine(e.title)
       GameTooltip:AddLine(string.format(T("Level %d, from level %d. %s."), e.level, e.required, T(survey.KINDS[e.kind])), 1, 1, 1)
       GameTooltip:AddLine(e.point and string.format("%s, %s %.1f, %.1f", e.point.name, e.zone or "?", e.point.x, e.point.y)
@@ -7195,19 +7227,22 @@ local function buildOptions()
       if sort == survey.sort then b:LockHighlight() else b:UnlockHighlight() end
     end
     for kind, check in pairs(frame.questChecks) do check:SetChecked(survey.show[kind]) end
+    frame.questsLevel:SetChecked(survey.nearLevel)
     local view = survey.list and survey.view() or {}
     local shown = math.min(#view, survey.ROWS)
     if not survey.list then
       frame.questsSummary:SetText(T("This list needs the addon Questie: it knows which quests are open to you."))
     else
-      local counts = { solo = 0, group = 0, dungeon = 0 }
+      local counts, high = { solo = 0, group = 0, dungeon = 0 }, 0
       for _, e in ipairs(survey.list) do
         local kind = e.kind == "raid" and "dungeon" or e.kind
         counts[kind] = counts[kind] + 1
+        if survey.tooHigh(e) then high = high + 1 end
       end
       frame.questsSummary:SetText(string.format(
         T("%d quests you can pick up now: %d solo, %d group, %d dungeon. Showing %d. Reward: + is the gain over what you wear, - nothing better, ? the game has not said yet."),
-        #survey.list, counts.solo, counts.group, counts.dungeon, shown) .. "\n"
+        #survey.list, counts.solo, counts.group, counts.dungeon, shown)
+        .. (high > 0 and survey.nearLevel and (" " .. string.format(T("%d more are well above your level: untick \"My level\"."), high)) or "") .. "\n"
         .. T("Green tick: the game knows the quest. Red cross: it does not, the quest may be gone. Tick the ones you want and press Copy for an AI."))
     end
     local picked = 0
