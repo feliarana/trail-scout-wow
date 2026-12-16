@@ -124,9 +124,10 @@ floating button, the addon list beside the minimap and `/scout config` open the 
   and **Clear arrow**, and a line saying whether Questie and TomTom are loaded.
 
 - **Settings**: a switch for the reminders as a whole and for each one (bags, durability,
-  talent points, ammo, pet), for the loot roll advice, for the tooltip score line, for an icon on the
+  talent points, ammo, pet), for the loot roll advice, for the tooltip score line, for an arrow and an icon on the
   nearest corpse with loot (off by default: it turns on the client's soft targeting, so the
-  "Interact with Target" key loots it, and unticking puts the game's settings back) and for the
+  "Interact with Target" key loots it; the arrow shows out of combat only, and unticking puts
+  the game's settings back) and for the
   minimap button itself; the stat weights as an editable line with Apply and Reset; and
   buttons for the things you would otherwise type (copy the summary, start or clear the
   route, check your addons).

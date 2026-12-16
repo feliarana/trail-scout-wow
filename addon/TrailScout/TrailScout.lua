@@ -510,13 +510,13 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Stops updating the Scout macro; Write the macro turns it back on. Same as /scout macro off."] =
     "Deja de actualizar la macro Scout; Escribir la macro la vuelve a activar. Igual que /scout macro off."
   L["Nearest quest item"] = "Objeto de misión más cercano"
-  L["Icon on the nearest corpse with loot (the interact key loots it)"] =
-    "Icono sobre el cadáver con botín más cercano (la tecla de interactuar lo saquea)"
+  L["Arrow and icon on the nearest corpse with loot (the interact key loots it)"] =
+    "Flecha e icono sobre el cadáver con botín más cercano (la tecla de interactuar lo saquea)"
   L["This client does not let addons change that setting."] = "Este cliente no deja que los addons cambien ese ajuste."
   L["That setting cannot be changed in combat; try again after the fight."] =
     "Ese ajuste no se puede cambiar en combate; prueba de nuevo después de la pelea."
-  L["Corpses with loot now show an icon when you are near. Give a key to Interact with Target in the game's key bindings to loot without clicking."] =
-    "Los cadáveres con botín ahora muestran un icono cuando estás cerca. Asigna una tecla a Interactuar con objetivo en los atajos de teclado del juego para saquear sin hacer clic."
+  L["The nearest corpse with loot now gets an arrow and an icon when you are near. Give a key to Interact with Target in the game's key bindings to loot without clicking."] =
+    "El cadáver con botín más cercano ahora lleva una flecha y un icono cuando estás cerca. Asigna una tecla a Interactuar con objetivo en los atajos de teclado del juego para saquear sin hacer clic."
   L["Loot icon off: the game's settings are back as they were."] =
     "Icono de botín desactivado: los ajustes del juego volvieron a como estaban."
   L["Points at the nearest thing an open quest asks you to pick up: the chest, plant or mob it comes from. Same as /whereis quest."] =
@@ -2956,6 +2956,7 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
   end
   for _, key in ipairs(session.SOFT_EVENTS[event] or {}) do heavyFresh[key] = nil end
   if event == "PLAYER_LOGIN" then
+    pcall(session.lootArrowApply)
     session.costSince = GetTime()
     -- Clean recipe lists saved under the wrong profession by older versions.
     pcall(function()
@@ -6494,7 +6495,7 @@ local OPTION_CHECKS = {
   { key = "alert_pet", label = "Pet dead, missing or unhappy (hunters)", indent = true },
   { key = "lootAdvice", label = "NEED / GREED advice when a loot roll starts (chat and roll window)" },
   { key = "tooltip", label = "Score line on gear tooltips" },
-  { key = "lootIcon", label = "Icon on the nearest corpse with loot (the interact key loots it)" },
+  { key = "lootIcon", label = "Arrow and icon on the nearest corpse with loot (the interact key loots it)" },
   { key = "minimap", label = "Minimap button" },
   { key = "floating", label = "Floating button (drag it anywhere on screen)" },
   { key = "routeBar", label = "Route buttons under the floating button", indent = true },
@@ -6535,11 +6536,33 @@ local function make(frameType, name, parent, template)
   return CreateFrame(frameType, name, parent)
 end
 
--- An icon over the nearest corpse with loot. Addons are not told where a mob is, so no arrow
--- can point at a corpse; the client's own soft targeting marks it and loots it with the
+-- An icon over the nearest corpse with loot. Addons are not told where a mob is, so nothing
+-- can point at a far corpse; the client's own soft targeting marks the near one and loots it with the
 -- "Interact with Target" key. It is off unless the player ticks it, and the values the
 -- client had before are kept in TrailScoutHistory.lootIconSaved and put back when unticked.
-session.LOOT_ICON_CVARS = { SoftTargetInteract = "3", SoftTargetIconInteract = "1", SoftTargetLowPriorityIcons = "1" }
+-- By default the client only picks what is right in front of the player and in reach: the
+-- range, the arc (2 = all around) and "only in range" (0 = before reaching it) widen that, so
+-- a corpse a few steps away or behind is marked too.
+session.LOOT_ICON_CVARS = { SoftTargetInteract = "3", SoftTargetIconInteract = "1", SoftTargetLowPriorityIcons = "1",
+  SoftTargetInteractRange = "25", SoftTargetInteractArc = "2", SoftTargetInteractOnlyInRange = "0" }
+
+-- Sets every managed value that is not set yet, keeping what the client had. Also runs at
+-- login, so a value added by a newer version reaches a player who ticked the box before.
+function session.lootIconSet()
+  local get = GetCVar or (C_CVar and C_CVar.GetCVar)
+  local set = SetCVar or (C_CVar and C_CVar.SetCVar)
+  if not (get and set) or (InCombatLockdown and InCombatLockdown()) then return false end
+  local h = history()
+  h.lootIconSaved = h.lootIconSaved or {}
+  for cvar, value in pairs(session.LOOT_ICON_CVARS) do
+    local now = try(get, cvar)
+    if h.lootIconSaved[cvar] == nil and now ~= nil then
+      h.lootIconSaved[cvar] = tostring(now)
+      if tostring(now) ~= value then pcall(set, cvar, value) end
+    end
+  end
+  return true
+end
 
 function session.lootIconOn()
   local s = TrailScoutHistory and TrailScoutHistory.settings
@@ -6559,12 +6582,8 @@ function session.setLootIcon(on)
   end
   local h = history()
   if on then
-    h.lootIconSaved = h.lootIconSaved or {}
-    for cvar, value in pairs(session.LOOT_ICON_CVARS) do
-      if h.lootIconSaved[cvar] == nil then h.lootIconSaved[cvar] = tostring(try(get, cvar) or "") end
-      pcall(set, cvar, value)
-    end
-    say(T("Corpses with loot now show an icon when you are near. Give a key to Interact with Target in the game's key bindings to loot without clicking."))
+    session.lootIconSet()
+    say(T("The nearest corpse with loot now gets an arrow and an icon when you are near. Give a key to Interact with Target in the game's key bindings to loot without clicking."))
   else
     -- A value the player changed meanwhile is theirs: only ours goes back.
     for cvar, value in pairs(session.LOOT_ICON_CVARS) do
@@ -6575,7 +6594,113 @@ function session.setLootIcon(on)
     say(T("Loot icon off: the game's settings are back as they were."))
   end
   setSetting("lootIcon", on)
+  session.lootArrowApply()
   return true
+end
+
+-- A bouncing arrow over that corpse, for when the game's sparkles are not enough. An addon
+-- cannot draw in the world, but it can hang a frame on a nameplate, and the client gives its
+-- soft-interact target one while SoftTargetNameplateInteract is on. That setting is only
+-- switched on while the target is a corpse and the player is out of combat (it cannot change
+-- in combat, and left on it would put a nameplate on every NPC walked past), and it goes
+-- back to what the player had (TrailScoutHistory.lootArrowWas) as soon as the corpse is gone.
+session.lootArrow = { unit = "softinteract", cvar = "SoftTargetNameplateInteract", size = 44,
+  events = { "PLAYER_SOFT_INTERACT_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED",
+             "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED" } }
+
+-- True when the thing the client would interact with is a corpse (loot or skin), not a
+-- vendor, a chest or a dead player.
+function session.lootArrowWanted()
+  local unit = session.lootArrow.unit
+  return session.lootIconOn() and try(UnitExists, unit) == true and try(UnitIsDead, unit) == true
+    and try(UnitIsPlayer, unit) ~= true
+end
+
+function session.lootArrowGate(open)
+  local a = session.lootArrow
+  if a.gate == open or (InCombatLockdown and InCombatLockdown()) then return end
+  local get = GetCVar or (C_CVar and C_CVar.GetCVar)
+  local set = SetCVar or (C_CVar and C_CVar.SetCVar)
+  local now = get and try(get, a.cvar)
+  if not set or now == nil then return end  -- a client without that setting: no arrow
+  local h = history()
+  if open and h.lootArrowWas == nil then h.lootArrowWas = tostring(now) end
+  local want = open and "1" or h.lootArrowWas
+  if want and tostring(now) ~= want then pcall(set, a.cvar, want) end
+  if not open then h.lootArrowWas = nil end
+  a.gate = open
+end
+
+function session.lootArrowHide()
+  local a = session.lootArrow
+  if not a.anchor then return end
+  a.anchor = nil
+  a.frame:SetScript("OnUpdate", nil)
+  a.frame:Hide()
+end
+
+function session.lootArrowShow(plate)
+  local a = session.lootArrow
+  if a.anchor == plate then return end
+  if not a.frame then
+    a.frame = CreateFrame("Frame", nil, UIParent)
+    a.frame:SetSize(a.size, a.size)
+    a.texture = a.frame:CreateTexture(nil, "OVERLAY")
+    a.texture:SetTexture("Interface\\AddOns\\TrailScout\\Arrow")
+    a.texture:SetAllPoints(a.frame)
+  end
+  local f = a.frame
+  f:SetParent(plate)
+  -- A nameplate is drawn small and fades with distance: the arrow must not.
+  if f.SetIgnoreParentScale then f:SetIgnoreParentScale(true) end
+  if f.SetIgnoreParentAlpha then f:SetIgnoreParentAlpha(true) end
+  f:SetFrameStrata("HIGH")
+  a.anchor, a.clock = plate, 0
+  f:SetScript("OnUpdate", function(self, elapsed)
+    a.clock = a.clock + (elapsed or 0)
+    self:ClearAllPoints()
+    self:SetPoint("BOTTOM", plate, "TOP", 0, 4 + 12 * math.abs(math.sin(a.clock * 4)))
+  end)
+  f:ClearAllPoints()
+  f:SetPoint("BOTTOM", plate, "TOP", 0, 4)
+  f:Show()
+end
+
+function session.lootArrowUpdate()
+  local a = session.lootArrow
+  if not session.lootArrowWanted() then
+    session.lootArrowGate(false)
+    session.lootArrowHide()
+    return
+  end
+  session.lootArrowGate(true)
+  -- The nameplate may come a moment after the setting: NAME_PLATE_UNIT_ADDED runs this again.
+  local plate = C_NamePlate and try(C_NamePlate.GetNamePlateForUnit, a.unit)
+  if plate then session.lootArrowShow(plate) else session.lootArrowHide() end
+end
+
+-- Listens only while the loot icon is switched on.
+function session.lootArrowApply()
+  local a = session.lootArrow
+  if not a.listener then
+    a.listener = CreateFrame("Frame")
+    a.listener:SetScript("OnEvent", function(_, event)
+      if event == "PLAYER_REGEN_DISABLED" then
+        -- Last moment the setting can change: without this every mob killed in the fight
+        -- would keep an empty nameplate.
+        session.lootArrowGate(false)
+        session.lootArrowHide()
+        return
+      end
+      session.lootArrowUpdate()
+    end)
+  end
+  if session.lootIconOn() then session.lootIconSet() end
+  for _, event in ipairs(a.events) do
+    if session.lootIconOn() then pcall(a.listener.RegisterEvent, a.listener, event)
+    else pcall(a.listener.UnregisterEvent, a.listener, event) end
+  end
+  session.lootArrowUpdate()
 end
 
 local function optionValue(key)

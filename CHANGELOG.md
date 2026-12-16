@@ -36,10 +36,13 @@ is uploaded to CurseForge.
 - Gear scores now count mana per 5 seconds. Forever reports it under a name the addon did
   not know, so an item with "Equip: Restores 2 mana per 5 sec." scored as if it had none and
   the stat was saved in the snapshot under its raw key.
-- New switch on the Settings page, off by default: an icon on the nearest corpse with loot,
-  through the client's own soft targeting, so the "Interact with Target" key loots it. Addons
-  are not told where a mob is, so an arrow to a corpse is not possible. Unticking it puts the
-  game's settings back as they were.
+- New switch on the Settings page, off by default: a bouncing arrow and an icon on the
+  nearest corpse with loot, for when the game's sparkles are hard to see. It uses the client's
+  own soft targeting, widened to 25 yards all around you, so the "Interact with Target" key
+  loots that corpse and one a few steps away or behind you is marked too. The arrow hangs on
+  the nameplate the client gives the corpse, which is switched on only while a corpse is in
+  reach and you are out of combat; in a fight there is no arrow until it ends. Unticking the
+  switch puts the game's settings back as they were.
 
 ## TrailScout 1.18.0
 

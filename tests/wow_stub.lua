@@ -69,6 +69,8 @@ function Methods.SetScript(self, name, fn) self.scripts[name] = fn end
 function Methods.HookScript(self, name, fn) self.scripts[name] = fn end
 function Methods.RegisterEvent(self, event) self.events[event] = true end
 function Methods.RegisterUnitEvent(self, event) self.events[event] = true end
+function Methods.UnregisterEvent(self, event) self.events[event] = nil end
+function Methods.SetParent(self, parent) self.parent = parent end
 function Methods.Show(self) self.shown = true end
 function Methods.Hide(self) self.shown = false end
 function Methods.SetText(self, text) self.text = text; self.cursor = #tostring(text) end

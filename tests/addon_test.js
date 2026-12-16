@@ -1629,6 +1629,91 @@ test("class supplies: warned once when low and once when out, only for what the 
   `);
 });
 
+test("the loot icon puts an arrow on the corpse the client would loot, out of combat only", () => {
+  withAddon(`
+    cvars = { SoftTargetInteract = "1", SoftTargetIconInteract = "0", SoftTargetLowPriorityIcons = "0",
+              SoftTargetNameplateInteract = "0", SoftTargetInteractRange = "10", SoftTargetInteractArc = "0" }
+    GetCVar = function(name) return cvars[name] end
+    SetCVar = function(name, value) cvars[name] = tostring(value) end
+    soft = nil  -- what the client's soft targeting points at
+    local realExists, realDead, realPlayer = UnitExists, UnitIsDead, UnitIsPlayer
+    UnitExists = function(unit) if unit == "softinteract" then return soft ~= nil end return realExists(unit) end
+    UnitIsDead = function(unit) if unit == "softinteract" then return soft ~= nil and soft.dead or false end return realDead(unit) end
+    UnitIsPlayer = function(unit) if unit == "softinteract" then return soft ~= nil and soft.player or false end return realPlayer(unit) end
+    plate = nil
+    C_NamePlate.GetNamePlateForUnit = function(unit) return unit == "softinteract" and plate or nil end
+    function arrow()
+      for _, f in ipairs(STUB.frames) do
+        if f.parent ~= nil and f.scripts.OnUpdate ~= nil and f.shown then return f end
+      end
+    end
+  `, LOGIN + `
+    login()
+    -- Switched off: a corpse changes nothing.
+    soft = { dead = true }
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(cvars.SoftTargetNameplateInteract == "0" and not arrow(), "an arrow with the switch off")
+    soft = nil
+    slash("config")
+    STUB.click(TrailScoutOptionsFrame.checks.lootIcon)
+    assert(cvars.SoftTargetNameplateInteract == "0", "the nameplate setting must wait for a corpse")
+    -- A client that knows the range settings gets them widened; one that does not is left alone.
+    assert(cvars.SoftTargetInteractRange == "25" and cvars.SoftTargetInteractArc == "2", "the reach was not widened")
+    assert(cvars.SoftTargetInteractOnlyInRange == nil, "a setting the client does not have was written")
+    assert(TrailScoutHistory.lootIconSaved.SoftTargetInteractRange == "10", "the old reach was not kept")
+    -- A vendor is not a corpse.
+    soft = { dead = false }
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(cvars.SoftTargetNameplateInteract == "0" and not arrow(), "an arrow on a living NPC")
+    -- A corpse: the setting goes on, and the arrow comes with the nameplate.
+    soft = { dead = true }
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(cvars.SoftTargetNameplateInteract == "1", "the corpse got no nameplate setting")
+    assert(not arrow(), "an arrow before there is a nameplate")
+    plate = CreateFrame("Frame")
+    STUB.fire("NAME_PLATE_UNIT_ADDED", "softinteract")
+    local f = arrow()
+    assert(f and f.parent == plate, "no arrow on the corpse's nameplate")
+    assert(f.point[1] == "BOTTOM" and f.point[2] == plate and f.point[3] == "TOP", "the arrow is not above the plate")
+    f.scripts.OnUpdate(f, 0.2)
+    assert(f.point[5] > 4, "the arrow does not bounce")
+    -- A fight starts: the setting goes back before it locks, and the arrow leaves.
+    STUB.fire("PLAYER_REGEN_DISABLED")
+    assert(cvars.SoftTargetNameplateInteract == "0" and not arrow(), "the arrow stayed into the fight")
+    -- In combat nothing is changed; after it the corpse is marked again.
+    local realCombat = InCombatLockdown
+    InCombatLockdown = function() return true end
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(cvars.SoftTargetNameplateInteract == "0", "a setting changed in combat")
+    InCombatLockdown = realCombat
+    STUB.fire("PLAYER_REGEN_ENABLED")
+    assert(cvars.SoftTargetNameplateInteract == "1" and arrow(), "no arrow after the fight")
+    -- Looted: the client moves on, the setting returns to what the player had.
+    soft = nil
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(cvars.SoftTargetNameplateInteract == "0" and not arrow(), "the arrow outlived the corpse")
+    assert(TrailScoutHistory.lootArrowWas == nil)
+    -- A dead player is not loot.
+    soft = { dead = true, player = true }
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(cvars.SoftTargetNameplateInteract == "0" and not arrow(), "an arrow on a dead player")
+    -- A player who keeps that nameplate on gets it back as it was.
+    cvars.SoftTargetNameplateInteract = "1"
+    soft = { dead = true }
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    soft = nil
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(cvars.SoftTargetNameplateInteract == "1", "the player's own setting was lost")
+    -- Unticking stops the listening.
+    soft = nil
+    STUB.click(TrailScoutOptionsFrame.checks.lootIcon)
+    soft = { dead = true }
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(not arrow(), "an arrow after the switch went off")
+    assert(cvars.SoftTargetInteractRange == "10" and cvars.SoftTargetInteractArc == "0", "the reach was not put back")
+  `);
+});
+
 test("/scout config opens a window with a switch per feature and the help", () => {
   withAddon(ONE_ITEM, LOGIN + `
     login()
@@ -1834,12 +1919,12 @@ test("what this version added reads in English on an English client and in Spani
     assert(has(WANT.help), "the help is not in the client's language")
   `;
   withAddon(ONE_ITEM + SURVEY + `
-    WANT = { level = "My level", icon = "Icon on the nearest corpse", advice = "roll window", nearest = "Nearest quest item",
+    WANT = { level = "My level", icon = "Arrow and icon on the nearest corpse", advice = "roll window", nearest = "Nearest quest item",
              stop = "Stop the macro", attack = "Macro attack on/off", summary = "quests you can pick up now", help = "every quest you could pick up now" }
   `, LOGIN + check);
   withAddon(ONE_ITEM + SURVEY + `
     STUB.locale = "esMX"
-    WANT = { level = "A mi nivel", icon = "Icono sobre el cadáver", advice = "ventana de dados", nearest = "Objeto de misión más cercano",
+    WANT = { level = "A mi nivel", icon = "Flecha e icono sobre el cadáver", advice = "ventana de dados", nearest = "Objeto de misión más cercano",
              stop = "Detener la macro", attack = "Ataque de la macro sí/no", summary = "misiones que puedes tomar ahora", help = "todas las misiones que podrías tomar ahora" }
   `, LOGIN + check);
 });
