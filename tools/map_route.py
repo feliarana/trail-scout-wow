@@ -165,6 +165,10 @@ def quest_stops(Q, snap, qid, zone, near, turnin_only=False, strict=False):
     if not q:
         sys.exit(f"Quest {qid} is not in QuestieDB")
     q = dict(q, id=qid)
+    if qid in (snap.get("completedQuests") or ()):
+        # A route to a quest the character already turned in sends the player to an NPC
+        # with nothing to offer: stop here so the plan gets fixed, not drawn.
+        sys.exit(f"Quest {qid} ({quest_name(Q, qid)}) was already turned in by this character: leave it out")
     log_quest = next((lq for lq in snap.get("quests") or [] if lq.get("id") == qid), {})
     stops, finishable = [], True
     if not turnin_only and not log_quest.get("complete"):

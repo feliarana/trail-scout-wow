@@ -243,6 +243,15 @@ class ChainPlanTest(unittest.TestCase):
         self.assertEqual({s["quest"] for s in stops}, {1})
 
 
+class TurnedInQuestTest(unittest.TestCase):
+    def test_a_quest_already_turned_in_is_refused(self):
+        world = dict(Q, quests={500: quest(500)}, npcs={}, objects={}, items={})
+        for arg in ("500", "turnin:500"):
+            with self.assertRaises(SystemExit) as raised:
+                map_route.parse_stop(world, {"quests": [], "completedQuests": [500]}, arg, 267, None)
+            self.assertIn("already turned in", str(raised.exception))
+
+
 class ScheduleTest(unittest.TestCase):
     def setUp(self):
         import common

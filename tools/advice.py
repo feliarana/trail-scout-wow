@@ -517,6 +517,37 @@ def mob_lines(hist, level, here, limit=12):
 
 # --- The client's own cache of a quest (tools/wdb.py) against the quest database ---------------
 
+def quest_status_line(q, quest_id, level, done, log_entry, quest_name, fits=True):
+    """One line saying where the character stands with a quest: turned in, in the log, free
+    to take, or what still blocks it. `done` is the snapshot's completed quest IDs, or None
+    when there is no snapshot; `log_entry` is the quest's own entry in the log, if any."""
+    if done is None:
+        return "Status: unknown (no snapshot)"
+    if quest_id in done:
+        return "Status: !! already turned in by this character — it cannot be taken again"
+    if log_entry is not None:
+        return "Status: in the quest log, " + ("ready to turn in" if log_entry.get("complete") else "in progress")
+    if q is None:
+        return "Status: not in the log and not turned in (the database does not know its requirements)"
+    blocks = []
+    if not fits:
+        blocks.append("not for this race or class")
+    if (q.get("req_level") or 0) > level:
+        blocks.append(f"needs level {q['req_level']}")
+    missing = [p for p in q.get("prereq_all") or [] if p > 0 and p not in done]
+    if missing:
+        blocks.append("turn in first: " + ", ".join(f"[{p}] {quest_name(p)}" for p in missing))
+    one_of = [p for p in q.get("prereq_any") or [] if p > 0]
+    if one_of and not any(p in done for p in one_of):
+        blocks.append("turn in one of: " + ", ".join(f"[{p}] {quest_name(p)}" for p in one_of))
+    closed = [e for e in q.get("exclusive_to") or [] if e in done]
+    if closed:
+        blocks.append("closed by: " + ", ".join(f"[{e}] {quest_name(e)}" for e in closed))
+    if blocks:
+        return "Status: cannot be taken yet — " + "; ".join(blocks)
+    return "Status: not taken yet, can be taken now (by the quest database's requirements)"
+
+
 def _ids(values):
     return {v[0] if isinstance(v, (list, tuple)) else v for v in values or []}
 

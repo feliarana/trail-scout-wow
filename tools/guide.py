@@ -28,11 +28,14 @@ def clusters_for(points):
     return sorted(found, key=lambda c: -c[0])[:TOP_CLUSTERS]
 
 
-def show(Q, qid, level, here=None, seen=None, client_xp=None):
+def show(Q, qid, level, here=None, seen=None, client_xp=None, done=None, log_entry=None):
     seen = seen or {}
     q = Q["quests"].get(qid)
+    status = advice.quest_status_line(q, qid, level, done, log_entry, lambda i: quest_name(Q, i),
+                                      fits_character(q) if q else True)
     if not q:
         print(f"\n### {qid}: not in QuestieDB")
+        print(status)
         for line in advice.client_quest_lines(client_cache()["quests"].get(qid), None,
                                                lambda i: item_name(Q, i), lambda i: npc_name(Q, i)):
             print(line)
@@ -43,6 +46,7 @@ def show(Q, qid, level, here=None, seen=None, client_xp=None):
     xp = f"{client_xp} XP (from the game)" if client_xp else fmt_xp(q, level)
     print(f"Level {q['level']} (req {q['req_level']}) · {zone} · {xp} at level {level}"
           + ("" if fits_character(q) else " · !! not available to this character's race/class"))
+    print(status)
     for loc in locate(Q, q["start_npcs"], q["start_objects"]):
         print(f"Start: {fmt_loc(Q, loc)}")
     if q["start_items"]:
@@ -114,11 +118,13 @@ def main():
         snap, hist = load_snapshot()
         level, here = snap.get("level") or 60, player_zone(Q, snap)
         seen = advice.seen_by_id(hist)
-        logged = {q.get("id"): q.get("xp") for q in snap.get("quests") or []}
+        logged = {q.get("id"): q for q in snap.get("quests") or []}
+        done = set(snap.get("completedQuests") or [])
     except (Exception, SystemExit):  # no snapshot: still print the guide
-        level, here, seen, logged = 60, None, {}, {}
+        level, here, seen, logged, done = 60, None, {}, {}, None
     for arg in sys.argv[1:]:
-        show(Q, int(arg), level, here, seen, logged.get(int(arg)))
+        entry = logged.get(int(arg))
+        show(Q, int(arg), level, here, seen, (entry or {}).get("xp"), done, entry)
 
 
 if __name__ == "__main__":

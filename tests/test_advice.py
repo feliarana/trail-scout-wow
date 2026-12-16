@@ -391,5 +391,44 @@ class InventoryRuleTest(unittest.TestCase):
         self.assertEqual(rule(1707, "Brie de Ventormenta"), (None, None))  # a cat does not eat cheese
 
 
+class QuestStatusTest(unittest.TestCase):
+    NAMES = {10: "First Step", 11: "Other Path"}
+
+    def status(self, q, quest_id=20, level=40, done=(), log_entry=None, fits=True):
+        return advice.quest_status_line(q, quest_id, level, None if done is None else set(done), log_entry,
+                                        lambda i: self.NAMES.get(i, "?"), fits)
+
+    def quest(self, **over):
+        return dict({"req_level": 30, "prereq_all": [], "prereq_any": [], "exclusive_to": []}, **over)
+
+    def test_a_turned_in_quest_is_flagged_before_anything_else(self):
+        line = self.status(self.quest(), done=[20], log_entry={"complete": True})
+        self.assertIn("already turned in", line)
+        self.assertIn("!!", line)
+
+    def test_a_logged_quest_says_whether_it_is_ready(self):
+        self.assertEqual(self.status(self.quest(), log_entry={"complete": True}),
+                         "Status: in the quest log, ready to turn in")
+        self.assertEqual(self.status(self.quest(), log_entry={}), "Status: in the quest log, in progress")
+
+    def test_a_free_quest_can_be_taken(self):
+        self.assertIn("can be taken now", self.status(self.quest(prereq_all=[10]), done=[10]))
+
+    def test_every_block_is_named(self):
+        line = self.status(self.quest(req_level=45, prereq_all=[10], prereq_any=[11, 12], exclusive_to=[13]),
+                           done=[13], fits=False)
+        self.assertTrue(line.startswith("Status: cannot be taken yet"))
+        for part in ("not for this race or class", "needs level 45", "turn in first: [10] First Step",
+                     "turn in one of: [11] Other Path, [12] ?", "closed by: [13] ?"):
+            self.assertIn(part, line)
+
+    def test_one_met_alternative_is_enough(self):
+        self.assertIn("can be taken now", self.status(self.quest(prereq_any=[10, 11]), done=[11]))
+
+    def test_without_a_snapshot_or_database_entry_it_does_not_guess(self):
+        self.assertEqual(self.status(self.quest(), done=None), "Status: unknown (no snapshot)")
+        self.assertIn("does not know its requirements", self.status(None))
+
+
 if __name__ == "__main__":
     unittest.main()

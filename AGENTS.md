@@ -93,6 +93,10 @@ as this routine:
    itself and skips them after a `/reload`; a `task:` stop waits for `/scout route next`.
 8. Use `tools/guide.py <questID>` for quest details and `tools/inventory.py` for what to sell,
    auction or keep.
+   Before telling the player to pick a quest up, read its `Status:` line: it says whether
+   this character already turned it in, has it in the log, can take it now, or what still
+   blocks it (level, a quest to turn in first). A quest missing from the log may be done,
+   not waiting. `tools/map_route.py` refuses a quest that was already turned in.
    `tools/guide.py` also prints a *Client cache* block when the game client itself holds the
    quest (`Cache/WDB`, read by `tools/wdb.py`): its level, what it asks for and the reward
    choices, exactly as the server sent them. Where it differs from the quest database the
@@ -191,7 +195,7 @@ English or the client language (`17`, `barrens`, `"Mil Agujas"`).
 | Script | Purpose |
 |---|---|
 | `tools/analyze.py [--char NAME] [zone …]` | Character summary, recent deaths with their attackers, mobs seen in the zone, the abilities learned with their highest rank, how often each ability is used and which never are, the last addon load report (`/scout addons load`: which addons cost the most), the Lua errors each addon raised this session, where talent and perk points can go, professions, reputations by standing, bank and mail, turn-ins, progress, unlocks, available quests |
-| `tools/guide.py [--char NAME] <questID …>` | Start, turn-in, text, objectives with levels, ELITE and spawn clusters; what the game showed for a mob the player already met (`seen in game`); what the client's own cache holds for the quest (objectives, reward choices) and where the database differs; for a bought item, who sells it in the player's zone and the turn-in zone |
+| `tools/guide.py [--char NAME] <questID …>` | Where the character stands with the quest (`Status:` turned in, in the log, free to take, or what blocks it); start, turn-in, text, objectives with levels, ELITE and spawn clusters; what the game showed for a mob the player already met (`seen in game`); what the client's own cache holds for the quest (objectives, reward choices) and where the database differs; for a bought item, who sells it in the player's zone and the turn-in zone |
 | `tools/route_check.py [--char NAME] ZONE:X,Y …` | Distance of each logged quest to a route, and XP at the current level |
 | `tools/quest_value.py [--char NAME]` | Every logged quest ranked by estimated XP per minute, with minutes, quest XP and kill XP; other zones are timed from arriving there |
 | `tools/map_route.py [--char NAME] [--addon \| --tomtom] [QUESTID \| turnin:QUESTID \| ZONE:X,Y=label …]` | Numbered route for the in-game map. No stops = the whole current zone with its quest chains: logged quests, what their turn-ins unlock and new quests to pick up, in dependency order (`--no-chains`, `--no-accept` to limit it). With stops: just those, turn-ins last. `--addon` writes it for `/scout route`; writes to `$WOW_AI_MAP_FILE` when set |
