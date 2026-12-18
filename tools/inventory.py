@@ -61,7 +61,9 @@ def load_auctionator():
             # One CBOR map per realm, or since Auctionator split big databases, a list of them.
             chunks = [blob] if isinstance(blob, bytes) else [c for c in blob.values() if isinstance(c, bytes)] \
                 if hasattr(blob, "values") else []
-            entries = [pair for chunk in chunks for pair in cbor2.loads(chunk).items()]
+            # Auctionator can leave an empty chunk behind (CBOR null): skip what is not a map.
+            decoded = [cbor2.loads(chunk) for chunk in chunks]
+            entries = [pair for data in decoded if isinstance(data, dict) for pair in data.items()]
             for raw_id, entry in entries:
                 sid = raw_id.decode() if isinstance(raw_id, bytes) else str(raw_id)
                 if not sid.isdigit() or not isinstance(entry, dict):

@@ -38,6 +38,13 @@ class LoadAuctionator(unittest.TestCase):
         prices = self.load(f'{{ ["1"] = {lua_string(first)}, ["2"] = {lua_string(second)} }}')
         self.assertEqual((prices[2592]["min"], prices[4306]["min"]), (219, 197))
 
+    def test_an_empty_chunk_is_skipped(self):
+        # Seen in game: chunk "0" holding a CBOR null beside the real ones, plus a "serialized" flag.
+        first = cbor2.dumps({b"2592": {b"m": 219, b"a": {b"2524": 7}}})
+        prices = self.load(f'{{ ["0"] = {lua_string(cbor2.dumps(None))}, ["1"] = {lua_string(first)}, '
+                           f'["serialized"] = true }}')
+        self.assertEqual(prices[2592]["min"], 219)
+
 
 if __name__ == "__main__":
     unittest.main()

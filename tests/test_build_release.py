@@ -28,7 +28,7 @@ class ReleaseZipTest(unittest.TestCase):
     def test_one_addon_folder_at_the_root_with_the_expected_files(self):
         self.assertEqual(sorted(self.files), sorted([
             "TrailScout/TrailScout.lua", "TrailScout/TrailScout.toc", "TrailScout/LICENSE",
-            "TrailScout/README.md", "TrailScout/Route.lua"]))
+            "TrailScout/README.md", "TrailScout/Route.lua", "TrailScout/Arrow.tga"]))
 
     def test_the_zip_is_named_after_the_toc_version(self):
         version = build_release.addon_version()
