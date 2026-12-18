@@ -4,6 +4,7 @@ Usage: analyze.py [--char NAME] [zoneID|zoneName ...]
   Zones default to the player's current zone plus its neighbors (config.NEIGHBORS).
 """
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -132,8 +133,11 @@ def character(Q, snap, hist):
     xp, xp_max, rested = snap.get("xp") or 0, snap.get("xpMax") or 1, snap.get("rested") or 0
     print(f"{snap.get('name')} @ {snap.get('realm')} — level {level}, XP {xp}/{xp_max} "
           f"({xp / xp_max:.0%}), {xp_max - xp} to go")
-    print(f"Rested: {rested} XP ({rested / xp_max:.0%} of the level) → the next {rested} XP from mobs "
-          f"is doubled (quests do not use rested)")
+    if rested > 0:
+        print(f"Rested: {rested} XP ({rested / xp_max:.0%} of the level) → the next {rested} XP from mobs "
+              f"is doubled (quests do not use rested)")
+    else:
+        print("Rested: none — kills pay normal XP; quests and turn-ins first")
     zid, x, y = player_pos(Q, snap)
     loc = snap.get("location") or {}
     print(f"Location: {loc.get('zone')} / {loc.get('subZone')} {x},{y} "
@@ -155,6 +159,9 @@ def character(Q, snap, hist):
     print(f"Gold: {money(snap.get('money'))} | Bags: {free} free of {up.get('totalSlots')}"
           f"{' !! FULL' if free is not None and free <= 2 else ''} | Lowest durability {up.get('lowestDurability')}%"
           f"{' !! repair' if (up.get('lowestDurability') or 100) < 30 else ''}")
+    empty = advice.empty_slot_names(up.get("emptySlots"))
+    if empty:
+        print(f"Empty gear slots: {', '.join(empty)}")
     pet = snap.get("pet") or {}
     if pet:
         warn = " !! more than 2 levels behind" if (pet.get("level") or 0) < level - 2 else ""
@@ -168,6 +175,8 @@ def character(Q, snap, hist):
         known = [" ".join(x for x in (a.get("name"), a.get("rank")) if x) for a in pet.get("abilities") or []]
         if known:
             print(f"     knows: {', '.join(known)} | {advice.pet_training_note(pet)}")
+        for line in advice.pet_teach_lines(pet, time.time()):
+            print("     " + line)
     # Forever uses the trait system: unspent points live in each tree's currency ("available"),
     # while UnitCharacterPoints (unspentTalentPoints) stays empty.
     unspent = snap.get("unspentTalentPoints") or 0
@@ -208,7 +217,8 @@ def character(Q, snap, hist):
                     where += f", {dist((m['x'], m['y']), (loc['x'], loc['y'])):.1f} away"
                 where += ")"
             state = "online" if m.get("online") == "yes" else "OFFLINE"
-            print(f"  {m.get('name')} {m.get('class')} {m.get('level')} ({state}) — {where}")
+            race = f"{m['race']} " if m.get("race") else ""
+            print(f"  {m.get('name')} {race}{m.get('class')} {m.get('level')} ({state}) — {where}")
     else:
         print("Party: solo")
     guild = snap.get("guild")
@@ -403,7 +413,7 @@ def stashed(Q, snap, me):
         print("\n".join(lines))
 
 
-def quests(Q, snap, zones):
+def quests(Q, snap, zones, hist=None):
     level = snap.get("level") or 0
     zid, x, y = player_pos(Q, snap)
     pos = (x, y) if x is not None else None
@@ -437,6 +447,11 @@ def quests(Q, snap, zones):
         print(f"[{lq['id']}] {quest_name(Q, lq['id'])} (lvl {lq.get('level')}, {xp})")
         for t in turnin(lq):
             print(f"    {t}")
+        seen = (hist or {}).get("questXp") or {}
+        note = advice.quest_xp_note(seen.get(lq["id"]) or seen.get(str(lq["id"])), lq.get("level"), level,
+                                    snap.get("xp"), snap.get("xpMax"))
+        if note:
+            print(f"    XP: {note}")
         if lq.get("party"):
             print(f"    also on it: {', '.join(lq['party'])}")
 
@@ -519,7 +534,7 @@ def main():
     mobs_seen(snap, hist)
     stashed(Q, snap, me)
     value(Q, snap)
-    quests(Q, snap, zones)
+    quests(Q, snap, zones, hist)
 
 
 if __name__ == "__main__":

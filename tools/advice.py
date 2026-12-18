@@ -179,6 +179,93 @@ def pet_training_note(pet):
     return "training points left: not reported by this client"
 
 
+GEAR_SLOT_NAMES = {1: "head", 2: "neck", 3: "shoulder", 5: "chest", 6: "waist", 7: "legs", 8: "feet",
+                   9: "wrist", 10: "hands", 11: "finger 1", 12: "finger 2", 13: "trinket 1",
+                   14: "trinket 2", 15: "back", 16: "main hand"}
+
+
+def empty_slot_names(slots):
+    """Names of the empty equipment slots the snapshot lists (upkeep.emptySlots)."""
+    if isinstance(slots, dict):
+        slots = slots.values()
+    return [GEAR_SLOT_NAMES.get(int(s), f"slot {s}") for s in sorted(slots or [])]
+
+
+NEAR_LEVEL = 0.75  # share of the level done from which the next level's XP cut is worth saying
+
+
+def quest_xp_note(row, quest_level, level, xp=None, xp_max=None):
+    """What to say under a finished quest about its XP falling: the numbers the client gave at
+    each level so far (TrailScoutHistory.questXp), and a warning when the next level cuts it
+    and that level is close (NEAR_LEVEL; always when the progress is not given).
+    None when there is nothing to say."""
+    parts = []
+    seen = (row or {}).get("at") or {}
+    if isinstance(seen, list):
+        seen = {i + 1: v for i, v in enumerate(seen) if v}
+    seen = {int(k): v for k, v in seen.items() if str(k).isdigit() and v}
+    if len(seen) >= 2:
+        parts.append("paid " + ", ".join(f"{seen[k]} at level {k}" for k in sorted(seen)))
+    gap = level - quest_level if quest_level and quest_level > 0 else None
+    close = xp is None or not xp_max or xp / xp_max >= NEAR_LEVEL
+    if gap is not None and 5 <= gap <= 8 and close:
+        near = f" ({xp / xp_max:.0%} of the level done)" if xp is not None and xp_max else ""
+        parts.append(f"pays less after level {level + 1}{near}: turn it in first only if it is on the way")
+    return "; ".join(parts) or None
+
+
+def pet_teach_lines(pet, now=None):
+    """What the pet can be taught, from the Beast Training list the addon saved the last time
+    that window was open. Empty when the pet has no list; says so when it has points."""
+    teach = pet.get("teach") or {}
+    rows = teach.get("list") or []
+    if isinstance(rows, dict):
+        rows = [rows[k] for k in sorted(rows)]
+    points = pet.get("trainingPoints")
+    if not rows and teach.get("at"):
+        return ["can learn now: nothing — Beast Training showed an empty list; more comes from the pet "
+                "trainer or from taming a beast that knows it"]
+    if not rows:
+        if isinstance(points, (int, float)) and points >= 10:
+            return ["can learn: not read yet — open Beast Training once in game, then /reload"]
+        return []
+
+    def label(row):
+        cost = f" ({row['points']} points)" if row.get("points") else ""
+        return " ".join(x for x in (row.get("name"), row.get("rank")) if x) + cost
+
+    can = pet.get("teachNow") or []
+    if isinstance(can, dict):
+        can = [can[k] for k in sorted(can)]
+    lines = []
+    age = ""
+    if now is not None and teach.get("at"):
+        days = int((now - teach["at"]) // 86400)
+        age = f", read {days} day(s) ago at pet level {teach.get('level')}" if days >= 1 else ""
+    if can:
+        total = sum(row.get("points") or 0 for row in can)
+        short = (f" — {total} points for all of them, {points} left: not all fit"
+                 if isinstance(points, (int, float)) and total > points else "")
+        lines.append(f"!! can learn now: {', '.join(label(r) for r in can)}{short}{age}")
+    else:
+        lines.append("can learn now: nothing new — the pet has the top rank of everything on the hunter's "
+                     f"list that fits it; more comes from the pet trainer or from taming a beast that knows it{age}")
+    taught = {(r.get("name"), r.get("rank")) for r in can}
+    later = [r for r in rows if r.get("status") == "unavailable" and (r.get("name"), r.get("rank")) not in taught]
+    if later:
+        def why(row):
+            need = row.get("levelReq")
+            if need and need > (pet.get("level") or 0):
+                return f"{label(row)} at pet level {need}"
+            if row.get("points") and isinstance(points, (int, float)) and row["points"] > points:
+                return f"{label(row)} short of points"
+            return f"{label(row)} not for this pet"
+        lines.append("not yet: " + ", ".join(why(r) for r in later[:8]))
+    if not any(r.get("points") for r in rows):
+        lines.append("the client gave no point cost for these: check the snapshot's tooltip lines (pet.teach.list[].tip)")
+    return lines
+
+
 def profession_lines(snap, level=None):
     lines = []
     recipes = snap.get("recipes") or {}

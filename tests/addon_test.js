@@ -890,6 +890,30 @@ test("/scout route: a new route starts by itself, a reload resumes at the saved 
   `);
 });
 
+test("/scout route: a stop tied to one objective is ticked off when that line is done, not the whole quest", () => {
+  withAddon(ONE_ITEM + `
+    TrailScoutRoute = { title = "Route: Ships", createdAt = "2026-12-18 09:00:00", loop = false, points = {
+      { m = 1434, x = 32, y = 88, label = "1. Captain Stillwater", kind = "task", done = { { 608, "complete", 1 } } },
+      { m = 1434, x = 29, y = 88, label = "2. Captain Keelhaul", kind = "task", done = { { 608, "complete", 2 } } },
+      { m = 1434, x = 27, y = 77, label = "3. Booty Bay", kind = "turnin", done = { { 608, "gone" } } },
+    } }
+    STUB.installTomTom()
+    STUB.x, STUB.y = 0.90, 0.90
+    STUB.quests = { { id = 608, title = "The Bloodsail Buccaneers", level = 45, objectives = {
+      { text = "Captain Stillwater slain: 1/1", type = "monster", finished = true, numFulfilled = 1, numRequired = 1 },
+      { text = "Captain Keelhaul slain: 0/1", type = "monster", finished = false, numFulfilled = 0, numRequired = 1 },
+    } } }
+  `, LOGIN + `
+    login()
+    assert(STUB.said("already done, skipped: 1. Captain Stillwater"), "the stop of the finished line was not skipped")
+    assert(STUB.arrow == "2. Captain Keelhaul", "the second captain is not done: " .. tostring(STUB.arrow))
+    STUB.quests[1].objectives[2].finished = true
+    STUB.fire("QUEST_LOG_UPDATE")
+    STUB.advance(4)
+    assert(STUB.arrow == "3. Booty Bay", "second line done: " .. tostring(STUB.arrow))
+  `);
+});
+
 test("/scout route: a stop tied to a quest is skipped once the quest log says it is done", () => {
   withAddon(ONE_ITEM + `
     TrailScoutRoute = { title = "Route: Needles", createdAt = "2026-11-25 07:47:22", loop = false, points = {
@@ -1402,6 +1426,273 @@ test("pet training points: C_PetInfo first, and the client's pet functions when 
     local found = {}
     for _, name in ipairs(pet.trainingApi or {}) do found[name] = true end
     assert(found["C_PetInfo.GetPetHappiness"] and found["GetPetSomethingNew"], "the pet functions of the client are missing")
+  `);
+});
+
+test("pet training: the Beast Training list is kept and what fits the pet now is named", () => {
+  withAddon(ONE_ITEM + `
+    STUB.player.class = "HUNTER"
+    STUB.installPetInfo()
+    local arrows = STUB.item({ id = 3030, name = "Arrow", classID = 6 })
+    STUB.bags[0][2] = { arrows, 2000 }
+    STUB.equipped[0] = arrows
+    STUB.pet = { name = "Copito", level = 46, happiness = 3, abilities = { { "Claw", "Rank 5" } }, training = { 300, 268 } }
+  `, LOGIN + `
+    login()
+    assert(STUB.said("Copito has 32 unspent training points: open"), "with points and no list, the window is asked for once")
+    assert(TrailScoutDB.pet.teach == nil)
+
+    -- A class trainer is not the pet's list.
+    STUB.installPetTrainer({ { "Aimed Shot", "Rank 4", "available", 0, 44 } })
+    STUB.trainerType = Enum.TrainerType.Class
+    STUB.fire("TRAINER_SHOW")
+    assert(TrailScoutHistory.petTeach == nil, "a class trainer was read as Beast Training")
+
+    STUB.trainerClassic = true
+    STUB.installPetTrainer({
+      { "Bite", "Rank 5", "available", 13, 32 }, { "Bite", "Rank 6", "available", 17, 40 },
+      { "Bite", "Rank 7", "unavailable", 21, 48 }, { "Claw", "Rank 5", "used", 13, 32 },
+      { "Dash", "Rank 2", "unavailable", 40, 40 }, { "Screech", "Rank 3", "unavailable", 15, 32 },
+    })
+    STUB.clearChat()
+    STUB.fire("TRAINER_SHOW")
+    STUB.advance(12)
+    local saved = TrailScoutHistory.petTeach
+    assert(saved.pet == "Copito" and saved.level == 46 and saved.points == 32 and #saved.list == 6)
+    assert(saved.list[2].points == 17 and saved.list[2].levelReq == 40 and saved.list[2].id == 1002)
+    assert(saved.list[1].tip[1] == "Bite" and #saved.list[1].tip == 1, "the tooltip lines are kept, without empty ones")
+    assert(STUB.said("Copito can learn Bite Rank 6 (17 points): open"), "the highest rank that fits must be named")
+    assert(not STUB.said("Dash") and not STUB.said("Screech") and not STUB.said("Claw"),
+      "too many points, another family's ability and one it has must stay out")
+    assert(not STUB.said("unspent training points"), "the list was read: no need to ask for the window")
+
+    slash("save")
+    local pet = TrailScoutDB.pet
+    assert(#pet.teachNow == 1 and pet.teachNow[1].rank == "Rank 6" and #pet.teach.list == 6)
+
+    -- The pet levels to 48 and gains points: what was out for its level or points now fits.
+    STUB.pet.level, STUB.pet.training = 48, { 340, 295 }
+    slash("save")
+    local now = {}
+    for _, row in ipairs(TrailScoutDB.pet.teachNow) do now[#now + 1] = row.name .. " " .. row.rank end
+    assert(table.concat(now, ", ") == "Bite Rank 7, Dash Rank 2", table.concat(now, ", "))
+
+    -- Another pet: the list is not its own.
+    STUB.pet = { name = "Spider", level = 40, happiness = 3, training = { 100, 100 } }
+    slash("save")
+    assert(TrailScoutDB.pet.teach == nil and TrailScoutDB.pet.teachNow == nil)
+  `);
+});
+
+test("Beast Training lists ranks the pet already has as available: only a new one is named", () => {
+  withAddon(ONE_ITEM + `
+    STUB.class = "HUNTER"
+    STUB.level = 48
+    STUB.pet = { name = "Copito", level = 47, happiness = 3, training = { 300, 268 },
+      abilities = { { "Natural Armor", "Rank 7" }, { "Growl", "Rank 5" }, { "Claw", "Rank 5" } } }
+  `, LOGIN + `
+    login()
+    -- What the game showed for this pet: every rank the hunter knows, all "available", the
+    -- taught top rank with nothing left to pay, and Claw only at the rank it has.
+    local rows = {
+      { "Natural Armor", "Rank 1", "available", 1, 1 }, { "Growl", "Rank 1", "available", 0, 1 },
+      { "Natural Armor", "Rank 6", "available", 50, 36 }, { "Claw", "Rank 5", "available", 0, 32 },
+      { "Growl", "Rank 5", "available", 0, 40 }, { "Natural Armor", "Rank 7", "available", 0, 42 },
+    }
+    STUB.installPetTrainer(rows)
+    STUB.clearChat()
+    STUB.fire("TRAINER_SHOW")
+    STUB.advance(12)
+    local saved = TrailScoutHistory.petTeach
+    assert(saved.list[1].status == "available" and saved.list[1].rank == "Rank 1" and saved.list[1].points == 1,
+      "state, rank and points must be read in Forever's order")
+    assert(saved.list[4].points == nil)
+    assert(not STUB.said("can learn"), "everything listed is already taught")
+    slash("save")
+    assert(#TrailScoutDB.pet.teachNow == 0)
+
+    -- The hunter learns a new rank at the pet trainer and opens the window again.
+    rows[#rows + 1] = { "Natural Armor", "Rank 8", "available", 25, 46 }
+    STUB.fire("TRAINER_UPDATE")
+    STUB.advance(12)
+    assert(STUB.said("Copito can learn Natural Armor Rank 8 (25 points): open"), "the new rank must be named")
+
+    -- With no rank to compare, a taught ability with nothing left to pay stays out.
+    function GetSpellSubtext() return nil end
+    STUB.fire("TRAINER_UPDATE")
+    slash("save")
+    local now = TrailScoutDB.pet.teachNow
+    assert(#now == 1 and now[1].name == "Natural Armor" and now[1].points == 25, "only the unpaid top row")
+
+    -- A list saved with the icon where the state belongs counts as not read.
+    TrailScoutHistory.petTeach.list[1].status = 136094
+    slash("save")
+    assert(TrailScoutDB.pet.teach == nil and TrailScoutDB.pet.teachNow == nil)
+
+    -- The window opens empty (the game's filter hides what the pet has): that is a reading,
+    -- and the request to open the window stops.
+    STUB.installPetTrainer({})
+    STUB.advance(12)
+    STUB.clearChat()
+    STUB.fire("TRAINER_SHOW")
+    STUB.advance(12)
+    assert(#TrailScoutHistory.petTeach.list == 0, "an empty window must replace the bad list")
+    slash("save")
+    assert(TrailScoutDB.pet.teach ~= nil and #TrailScoutDB.pet.teachNow == 0)
+    assert(not STUB.said("unspent training points") and not STUB.said("can learn"))
+  `);
+});
+
+test("the loot arrow says once at login when the game's interact key has no key bound", () => {
+  withAddon(ONE_ITEM + `
+    STUB.locale = "esMX"
+    STUB.bound = {}
+    function GetBindingKey(name) return STUB.bound[name] end
+    BINDING_NAME_INTERACTTARGET = "Interactuar con objetivo"
+    cvars = { SoftTargetInteract = "0", SoftTargetIconInteract = "0", SoftTargetLowPriorityIcons = "0" }
+    GetCVar = function(name) return cvars[name] end
+    SetCVar = function(name, value) cvars[name] = tostring(value) end
+  `, LOGIN + `
+    login()
+    assert(not STUB.said("tecla de interacción"), "nothing to say while the interact key is off")
+    slash("config")
+    STUB.click(TrailScoutOptionsFrame.checks.lootIcon)
+    assert(TrailScoutHistory.settings.lootIcon == true)
+    assert(STUB.said('hasta que "Interactuar con objetivo" tenga una tecla'), "ticking the arrow must name the missing key")
+    STUB.clearChat()
+    login()   -- a /reload
+    assert(STUB.said("no tiene tecla asignada"), "said again at the next login while no key is set")
+    STUB.clearChat()
+    STUB.bound.INTERACTTARGET = "F"
+    login()
+    assert(not STUB.said("tecla de interacción"), "quiet once a key is bound")
+
+    -- Another character of the account: the arrow is not ticked here, but the game setting is on.
+    TrailScoutHistory.settings.lootIcon = nil
+    STUB.bound.INTERACTTARGET = nil
+    STUB.clearChat()
+    login()
+    assert(STUB.said("no tiene tecla asignada"), "the game setting is shared: this character gets the notice too")
+  `);
+});
+
+test("near a level: the finished quests about to pay less are named once, and their XP per level is kept", () => {
+  withAddon(ONE_ITEM + `
+    STUB.player.level, STUB.player.xp, STUB.player.xpMax = 47, 50000, 129100
+    STUB.quests = {
+      { id = 1, title = "A Tale Spun", level = 40, complete = true, xp = 1400 },
+      { id = 2, title = "Fresh Work", level = 45, complete = true, xp = 3900 },
+      { id = 3, title = "Old Errand", level = 30, complete = true, xp = 300 },
+      { id = 4, title = "Half Done", level = 41, xp = 1900 },
+    }
+  `, LOGIN + `
+    login()
+    assert(not STUB.said("pay less XP"), "nothing to say far from the level")
+    local seen = TrailScoutHistory.questXp
+    assert(seen[1].level == 40 and seen[1].at[47] == 1400, "what the quest pays at this level must be kept")
+
+    STUB.player.xp = 120000
+    STUB.fire("PLAYER_LEVEL_UP") STUB.advance(12)
+    assert(STUB.said("Level 48 is close. Finished quests that pay less XP after it: A Tale Spun (40)."),
+      "the finished quest five to eight levels below must be named, alone")
+    STUB.clearChat()
+    STUB.fire("BAG_UPDATE_DELAYED") STUB.advance(400)
+    assert(not STUB.said("pay less XP"), "once per level")
+
+    -- Level 48: the quest pays less, both numbers are kept, and the notice can come again.
+    STUB.player.level, STUB.player.xp, STUB.quests[1].xp = 48, 1000, 1200
+    STUB.fire("PLAYER_LEVEL_UP") STUB.advance(12)
+    slash("save")
+    assert(seen[1].at[47] == 1400 and seen[1].at[48] == 1200, "both levels must be kept")
+    assert(not STUB.said("pay less XP"))
+  `);
+});
+
+test("empty jewellery slots are named once, and again only when the set changes", () => {
+  withAddon(ONE_ITEM + `
+    STUB.player.level = 44
+    for slot = 1, 16 do STUB.equipped[slot] = STUB.equipped[slot] or "|cffffffff|Hitem:1::::::::|h[Thing]|h|r" end
+    STUB.equipped[13], STUB.equipped[14] = nil, nil
+  `, LOGIN + `
+    login()
+    slash("alerts on") STUB.advance(6)
+    assert(STUB.said("Nothing equipped in: Trinket, Trinket."), "the empty trinket slots were not named")
+    assert(TrailScoutDB.upkeep.emptySlots[1] == 13 and TrailScoutDB.upkeep.emptySlots[2] == 14, "the snapshot must list them")
+    STUB.clearChat()
+    login() STUB.advance(6)
+    assert(not STUB.said("Nothing equipped"), "a /reload must not repeat it")
+    STUB.equipped[2] = nil
+    STUB.fire("PLAYER_EQUIPMENT_CHANGED") STUB.advance(12)
+    assert(STUB.said("Nothing equipped in: Neck, Trinket, Trinket."), "a new empty slot must be said")
+
+    -- Below the level where such items show up: quiet.
+    TrailScoutHistory.emptySlotsSaid = nil
+    STUB.player.level = 12
+    STUB.clearChat()
+    login() STUB.advance(6)
+    assert(not STUB.said("Nothing equipped"))
+  `);
+});
+
+test("rested XP is said at login at most once an hour, and logging out away from an inn is noted", () => {
+  withAddon(ONE_ITEM + `
+    STUB.player.level, STUB.player.xpMax, STUB.player.rested = 47, 129100, 10590
+  `, LOGIN + `
+    login() STUB.advance(9)
+    assert(STUB.said("Rested XP: 10590 (8% of this level)."), "rested XP not said at login")
+    STUB.clearChat()
+    login() STUB.advance(9)
+    assert(not STUB.said("Rested XP"), "said again within the hour")
+    TrailScoutHistory.restedSaidAt = time() - 4000
+    login() STUB.advance(9)
+    assert(STUB.said("Rested XP"), "an hour later it may be said again")
+
+    STUB.clearChat()
+    local shown = {}
+    RaidWarningFrame = {}
+    function RaidNotice_AddMessage(_, text) shown[#shown + 1] = text end
+    STUB.fire("PLAYER_CAMPING")
+    assert(STUB.said("Logging out outside an inn or a city"), "the logout countdown outside an inn must be noted")
+    assert(#shown == 1 and shown[1]:find("Logging out"), "it must also show in the middle of the screen")
+    STUB.clearChat()
+    IsResting = function() return true end
+    STUB.fire("PLAYER_CAMPING")
+    assert(not STUB.said("Logging out"), "quiet inside an inn")
+  `);
+});
+
+test("arriving where the character died twice says how often and to whom", () => {
+  withAddon(ONE_ITEM + `
+    STUB.zone, STUB.subZone = "Stranglethorn Vale", "Nesingwary's Expedition"
+  `, LOGIN + `
+    login()
+    TrailScoutHistory.deaths = {
+      { zone = "Stranglethorn Vale", subZone = "Bloodsail Compound", killer = "Bloodsail Mage", killerLevel = 44 },
+      { zone = "Stranglethorn Vale", subZone = "Bloodsail Compound", killer = "Gankerino", killerIsPlayer = true },
+      { zone = "Stranglethorn Vale", subZone = "Wild Shore", killer = "Naga", killerLevel = 45 },
+    }
+    STUB.clearChat()
+    STUB.subZone = "Wild Shore"
+    STUB.fire("ZONE_CHANGED")
+    assert(not STUB.said("You died"), "one death is not a pattern")
+    STUB.subZone = "Bloodsail Compound"
+    STUB.fire("ZONE_CHANGED")
+    assert(STUB.said("You died 2 times in Bloodsail Compound. Killed by: Bloodsail Mage (level 44), Gankerino (a player)."),
+      "the place and the killers were not named")
+    STUB.clearChat()
+    STUB.fire("ZONE_CHANGED")
+    assert(not STUB.said("You died"), "not again within half an hour")
+  `);
+});
+
+test("party members carry their race in the snapshot", () => {
+  withAddon(ONE_ITEM + `
+    STUB.inGroup = true
+    STUB.units.party1 = { name = "Porla", level = 48, race = "Orc" }
+  `, LOGIN + `
+    login()
+    slash("save")
+    assert(TrailScoutDB.party[1].name == "Porla" and TrailScoutDB.party[1].race == "Orc", "race missing from the party entry")
   `);
 });
 

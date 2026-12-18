@@ -391,6 +391,59 @@ class InventoryRuleTest(unittest.TestCase):
         self.assertEqual(rule(1707, "Brie de Ventormenta"), (None, None))  # a cat does not eat cheese
 
 
+class PetTeachTest(unittest.TestCase):
+    ROWS = [{"name": "Bite", "rank": "Rank 6", "status": "available", "points": 17, "levelReq": 40},
+            {"name": "Bite", "rank": "Rank 7", "status": "unavailable", "points": 21, "levelReq": 48},
+            {"name": "Screech", "rank": "Rank 3", "status": "unavailable", "points": 15, "levelReq": 32},
+            {"name": "Claw", "rank": "Rank 5", "status": "used", "points": 13, "levelReq": 32}]
+
+    def test_names_what_fits_now_and_why_the_rest_does_not(self):
+        pet = {"level": 46, "trainingPoints": 32, "teach": {"at": 1000, "level": 46, "list": self.ROWS},
+               "teachNow": [self.ROWS[0]]}
+        lines = advice.pet_teach_lines(pet, 1000 + 3 * 86400)
+        self.assertEqual(lines[0], "!! can learn now: Bite Rank 6 (17 points), read 3 day(s) ago at pet level 46")
+        self.assertEqual(lines[1], "not yet: Bite Rank 7 (21 points) at pet level 48, "
+                                   "Screech Rank 3 (15 points) not for this pet")
+
+    def test_says_when_the_points_do_not_cover_everything(self):
+        rows = [dict(self.ROWS[0]), {"name": "Dash", "rank": "Rank 2", "status": "available", "points": 20}]
+        pet = {"level": 46, "trainingPoints": 32, "teach": {"list": rows}, "teachNow": rows}
+        self.assertIn("37 points for all of them, 32 left: not all fit", advice.pet_teach_lines(pet)[0])
+
+    def test_asks_for_the_window_when_no_list_was_read(self):
+        self.assertIn("open Beast Training once", advice.pet_teach_lines({"trainingPoints": 32})[0])
+        self.assertEqual(advice.pet_teach_lines({"trainingPoints": 3}), [])
+
+    def test_says_when_the_client_gave_no_costs(self):
+        rows = [{"name": "Bite", "rank": "Rank 6", "status": "available"}]
+        lines = advice.pet_teach_lines({"level": 46, "teach": {"list": rows}, "teachNow": rows})
+        self.assertIn("gave no point cost", lines[-1])
+
+
+class QuestXpNoteTest(unittest.TestCase):
+    def test_lists_what_the_client_paid_at_each_level(self):
+        row = {"level": 40, "at": {"48": 1200, "47": 1400}}
+        note = advice.quest_xp_note(row, 40, 48, 108080, 135100)
+        self.assertEqual(note, "paid 1400 at level 47, 1200 at level 48; pays less after level 49 "
+                               "(80% of the level done): turn it in first only if it is on the way")
+        # Early in the level the cut is far away: only what was paid is listed.
+        self.assertEqual(advice.quest_xp_note(row, 40, 48, 13000, 135100),
+                         "paid 1400 at level 47, 1200 at level 48")
+        self.assertIsNone(advice.quest_xp_note({"at": {"48": 1200}}, 40, 48, 13000, 135100))
+        self.assertIn("pays less after level 49:", advice.quest_xp_note({"at": {"48": 1200}}, 40, 48))
+
+    def test_quiet_for_a_quest_at_level_or_far_below(self):
+        self.assertIsNone(advice.quest_xp_note({"at": {"48": 3900}}, 45, 48))
+        self.assertIsNone(advice.quest_xp_note(None, 30, 48))
+
+
+class EmptySlotTest(unittest.TestCase):
+    def test_names_the_empty_slots(self):
+        self.assertEqual(advice.empty_slot_names([14, 2, 13]), ["neck", "trinket 1", "trinket 2"])
+        self.assertEqual(advice.empty_slot_names({1: 13}), ["trinket 1"])
+        self.assertEqual(advice.empty_slot_names(None), [])
+
+
 class QuestStatusTest(unittest.TestCase):
     NAMES = {10: "First Step", 11: "Other Path"}
 

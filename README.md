@@ -200,6 +200,7 @@ quests and NPCs the way your game client shows them.
 | `quest_value.py` | Every logged quest ranked by estimated XP per minute: minutes to finish it from where the character stands, quest XP plus the XP of the kills it needs. Quests of the current zone first, other zones timed from arriving there. A model for ranking and for spotting quests not worth doing, not a schedule |
 | `map_route.py` | A numbered route for the in-game world map. With no arguments it plans the whole zone and follows quest chains: logged quests, the quests their turn-ins unlock, and new quests worth picking up, each stop after what it needs and within the room left in the quest log. With quest IDs or waypoints it routes just those, one pin per spot. Writes it into the addon for `/scout route` (`--addon`), as a [wow-ai](https://github.com/chelinho139/wow-ai) map layer, or as TomTom `/way` lines (`--tomtom`) |
 | `inventory.py` | Vendor / auction / use / keep / turn-in for every character's bags, bank and mail, with Auctionator prices |
+| `ah_upgrades.py` | Gear on the auction house that beats what the character wears, per slot, from the last Auctionator scan and the opendata item table (`--fetch` downloads it once) |
 | `rxp_weights.py` | RestedXP's stat weights for Forever for your class and level bracket, read from your own RXPGuides folder, as a `/scout weights` line per spec to type in game. |
 | `build_q.py` | Builds the `data/Q.pkl` cache from QuestieDB plus real Forever quest XP (the other tools rebuild it when stale) |
 
@@ -283,6 +284,7 @@ mains, alts and bank alts works. Install TrailScout and log in once with each ch
 .venv/bin/python tools/route_check.py 17:52,30 17:45,57 400:46,51 400:38,27
 .venv/bin/python tools/quest_value.py          # quests ranked by estimated XP per minute
 .venv/bin/python tools/inventory.py            # what to vendor / auction / keep
+.venv/bin/python tools/ah_upgrades.py --fetch   # auction gear better than what you wear (first run downloads the item table)
 .venv/bin/python tools/map_route.py            # route for every quest in the current zone
 .venv/bin/python tools/map_route.py --addon    # same, loaded by /scout route after a /reload
 .venv/bin/python tools/map_route.py 509 567 501 --tomtom   # chosen quests, as /way lines

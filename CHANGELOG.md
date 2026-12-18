@@ -3,6 +3,35 @@
 Newest version first. The section of a version is what goes in the changelog box when its zip
 is uploaded to CurseForge.
 
+## TrailScout 1.20.0
+
+- Hunters: opening Beast Training once lets TrailScout read what the pet can be taught, with
+  the cost in training points. From then on an alert names what fits the pet's level and
+  unspent points ("Copito can learn Bite Rank 6 (17 points)"), and a pet sitting on ten or
+  more unspent points asks for the window to be opened once. The list is in the snapshot
+  (`pet.teach`, `pet.teachNow`) and `tools/analyze.py` prints it under the pet. Ranks the pet
+  already has are left out, and a window the game shows empty counts as read.
+- The loot arrow turns on the game's interact key, a setting every character of the account
+  shares, and with no key bound the game shows its own notice at each login. TrailScout now
+  says so, names the binding as the client shows it and where it is set, until a key is bound.
+- Close to the next level (90% of it), one line names the finished quests that will pay less
+  XP after it, so the ones nearby get turned in first. What the client pays for each logged
+  quest is kept per character level; `tools/analyze.py` prints those numbers under a finished
+  quest, the only measure of how fast Forever cuts the XP of a quest left behind.
+- A route stop can be tied to one objective of a quest (`quest:ID#N` in `tools/map_route.py`):
+  three bosses of one quest in three places are ticked off one by one, not together.
+- An empty neck, ring or trinket slot from level 30 is named once, and again only when the
+  set of empty slots changes. The snapshot lists every empty gear slot (`upkeep.emptySlots`).
+- Rested XP is said at login, at most once an hour: how much and what share of the level.
+  Starting the logout countdown outside an inn or a city is said on screen and in chat.
+- Arriving in a place where the character died two or more times says how often and to whom,
+  at most every half hour for a place.
+- Party members carry their race in the snapshot.
+- New tool `tools/ah_upgrades.py`: gear on the auction house that beats what the character
+  wears, slot by slot, from the last Auctionator scan, the character's stat weights and the
+  opendata item table (`--fetch` downloads it). It says what it cannot score: greens with a
+  random suffix and the items missing from the game files.
+
 ## TrailScout 1.19.0
 
 - The NEED or GREED verdict is now also written over the roll window itself, beside the dice,

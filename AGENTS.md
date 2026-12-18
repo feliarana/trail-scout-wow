@@ -60,7 +60,9 @@ as this routine:
    player lacks the Syndicator addon: say what they would gain by installing it.
 4. Check upkeep and say what needs attention: the right weapon equipped and upgrades sitting
    in bags, free bag slots, durability, unspent talent or legacy points, professions close
-   to their cap, and for hunters ammo, pet food and pet level. For points and professions
+   to their cap, empty gear slots, and for hunters ammo, pet food, pet level and what the pet
+   can learn (`can learn now:` under the pet; when it says the list was not read, ask the
+   player to open Beast Training once and `/reload`). For points and professions
    follow *Talents, legacy points and professions* below.
 5. In the next steps, remind the player of the buffs worth grabbing before leaving (food,
    campfire and camp buffs they own) and say whether the hearthstone is worth using: where it
@@ -91,6 +93,9 @@ as this routine:
    to them instead: `ZONE:X,Y=quest:ID[,ID]:label` (done once they are complete) or
    `ZONE:X,Y=turnin:ID[,ID]:label` (done once turned in). The addon ticks those off by
    itself and skips them after a `/reload`; a `task:` stop waits for `/scout route next`.
+   When the objectives of one quest sit in different places, tie each stop to its own line:
+   `ZONE:X,Y=quest:ID#N:label` (N = the objective's position in the quest log) is done when
+   that line is, so the stops are not ticked off together.
 8. Use `tools/guide.py <questID>` for quest details and `tools/inventory.py` for what to sell,
    auction or keep.
    Before telling the player to pick a quest up, read its `Status:` line: it says whether
@@ -200,6 +205,7 @@ English or the client language (`17`, `barrens`, `"Mil Agujas"`).
 | `tools/quest_value.py [--char NAME]` | Every logged quest ranked by estimated XP per minute, with minutes, quest XP and kill XP; other zones are timed from arriving there |
 | `tools/map_route.py [--char NAME] [--addon \| --tomtom] [QUESTID \| turnin:QUESTID \| ZONE:X,Y=label …]` | Numbered route for the in-game map. No stops = the whole current zone with its quest chains: logged quests, what their turn-ins unlock and new quests to pick up, in dependency order (`--no-chains`, `--no-accept` to limit it). With stops: just those, turn-ins last. `--addon` writes it for `/scout route`; writes to `$WOW_AI_MAP_FILE` when set |
 | `tools/inventory.py [--all]` | Vendor / auction / use / keep / turn-in for every character's bags, bank and mail (Syndicator + Auctionator). Ask for an Auctionator full scan and a `/reload` when prices are stale. It keeps ammo for the equipped ranged weapon, materials of a profession someone has and recipes not learned yet; the personal keep list is `config.KEEP_ITEMS` |
+| `tools/ah_upgrades.py [--char NAME] [--fetch] [--max-gold N] [--days N]` | Gear on the auction house that beats what the character wears, per slot, scored with its stat weights from the last Auctionator scan and the opendata item table (`--fetch` downloads it once to `data/`). Random-suffix greens and items missing from the game files cannot be scored: it says how many |
 | `tools/rxp_weights.py [--char NAME]` | RestedXP's stat weights for Forever for the character's class and level bracket, read from the installed RXPGuides addon, as a `/scout weights` line per spec |
 | `tools/build_q.py` | Rebuild the `data/Q.pkl` cache from QuestieDB (the other tools do it when it is stale) |
 

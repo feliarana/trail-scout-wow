@@ -132,6 +132,17 @@ class AddonRouteTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             map_route.parse_stop(Q, snap, "17:63.4,38.5=quest:999:Nope", 17, None)
 
+    def test_a_waypoint_can_be_tied_to_one_objective(self):
+        snap = {"quests": [{"id": 608, "objectives": [{"text": "a"}, {"text": "b"}]}]}
+        stops = map_route.parse_stop(Q, snap, "17:32.9,88.2=quest:608#2:Second captain", 17, None)
+        self.assertEqual(stops[0]["done"], [(608, "complete", 2)])
+        command = {"op": "set", "title": "t", "points": [{"m": 1, "x": 1, "y": 2, "label": "1. x", "kind": "task",
+                                                          "done": [list(r) for r in stops[0]["done"]]}]}
+        self.assertIn('done = { { 608, "complete", 2 } }', map_route.to_lua(command, "2026-12-18 09:00:00"))
+        for bad in ("quest:608#3:No such line", "turnin:608#1:Not for turn-ins"):
+            with self.assertRaises(SystemExit):
+                map_route.parse_stop(Q, snap, "17:32.9,88.2=" + bad, 17, None)
+
     def test_merged_stops_are_done_only_when_every_part_is(self):
         a = map_route.stop(17, (10, 10), "A", "turnin", 1, [(1, "gone")])
         b = map_route.stop(17, (10, 10), "B", "quest", 0, [(2, "have")])

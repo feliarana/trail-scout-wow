@@ -10,6 +10,9 @@ STOP is one of:
                      to logged quests with "quest:ID[,ID]:" (done once they are complete)
                      or "turnin:ID[,ID]:" (done once turned in): the addon then ticks the
                      stop off by itself and skips it after a /reload
+                     "quest:ID#N:" ties the stop to objective N of the quest alone
+                     (1 = the first line in the quest log), for a quest whose
+                     objectives sit in different places
   QUESTID            the unfinished objectives of that quest and its turn-in
   turnin:QUESTID     only the turn-in of that quest
 With no STOP, the route covers the whole of --zone and follows quest chains:
@@ -380,16 +383,30 @@ def parse_stop(Q, snap, arg, zone, near):
     elif prefix.lower() in ("quest", "turnin"):
         ids, _, text = rest.partition(":")
         logged = {lq.get("id") for lq in snap.get("quests") or []}
+        # "ID#N" ties the stop to objective N of the quest alone, so three places of one
+        # quest are not ticked off together.
         try:
-            quest_ids = [int(i) for i in ids.split(",")]
+            pairs = [(int(i.partition("#")[0]), int(i.partition("#")[2]) if "#" in i else None)
+                     for i in ids.split(",")]
         except ValueError:
-            sys.exit(f"Invalid quest ids in stop (use {prefix}:ID[,ID]:label): {arg}")
+            sys.exit(f"Invalid quest ids in stop (use {prefix}:ID[,ID]:label or quest:ID#N:label): {arg}")
+        quest_ids = [i for i, _ in pairs]
         missing = [i for i in quest_ids if i not in logged]
         if missing:
             sys.exit(f"Stop names quests that are not in the quest log: {missing} ({arg})")
         state = "complete" if prefix.lower() == "quest" else "gone"
         kind = "task" if state == "complete" else "turnin"
-        done, label = [(i, state) for i in quest_ids], text.strip()
+        by_id = {lq.get("id"): lq for lq in snap.get("quests") or []}
+        done = []
+        for quest_id, number in pairs:
+            if number is None:
+                done.append((quest_id, state))
+                continue
+            count = len(by_id[quest_id].get("objectives") or [])
+            if state != "complete" or not 1 <= number <= count:
+                sys.exit(f"Quest {quest_id} has {count} objective(s) in the log; #N goes with quest:, not turnin: ({arg})")
+            done.append((quest_id, state, number))
+        label = text.strip()
     return [stop(resolve_zone(Q, zone_token), (x, y), label or f"{x:g}, {y:g}", kind, 0, done)]
 
 
@@ -492,7 +509,8 @@ def to_lua(command, created_at):
     for p in command["points"]:
         done = ""
         if p.get("done"):
-            rules = ", ".join(f"{{ {int(q)}, {lua_string(state)} }}" for q, state in p["done"])
+            rules = ", ".join("{ " + ", ".join([str(int(rule[0])), lua_string(rule[1])]
+                                               + [str(int(n)) for n in rule[2:3]]) + " }" for rule in p["done"])
             done = f", done = {{ {rules} }}"
         lines.append(f"    {{ m = {int(p['m'])}, x = {p['x']:g}, y = {p['y']:g}, "
                      f"label = {lua_string(p['label'])}, kind = {lua_string(p['kind'])}{done} }},")

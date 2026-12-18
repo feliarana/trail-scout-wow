@@ -170,6 +170,27 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Low ammo: %d %s left.%s"] = "Poca munición: quedan %d %s.%s"
   L["Pet is dead: cast Revive Pet."] = "La mascota está muerta: lanza Revivir mascota."
   L["Pet is unhappy (75% damage, may run away): Feed Pet now."] = "La mascota está descontenta (75% de daño, puede escaparse): aliméntala ya."
+  L[" (%d points)"] = " (%d puntos)"
+  L["Neck"] = "Cuello"
+  L["Finger"] = "Dedo"
+  L["Trinket"] = "Abalorio"
+  L["Nothing equipped in: %s. Anything with stats there is a gain: look at quest rewards in the Quests tab."] =
+    "Sin nada equipado en: %s. Cualquier objeto con atributos ahí suma: mira las recompensas en la pestaña Misiones."
+  L["Rested XP: %d (%d%% of this level). Kills pay double until it is used up; quests do not use it."] =
+    "XP de descanso: %d (%d%% de este nivel). Las muertes pagan doble hasta agotarla; las misiones no la usan."
+  L["Logging out outside an inn or a city: rested XP builds up slower here."] =
+    "Sales del juego fuera de una posada o ciudad: la XP de descanso se acumula más lento aquí."
+  L["a player"] = "un jugador"
+  L["level %d"] = "nivel %d"
+  L[" Killed by: %s."] = " Te mató: %s."
+  L["You died %d times in %s.%s"] = "Moriste %d veces en %s.%s"
+  L["Level %d is close. Finished quests that pay less XP after it: %s. Turn in the ones near you first; a long trip for them does not pay."] =
+    "El nivel %d está cerca. Misiones terminadas que pagan menos XP después: %s. Entrega primero las que tengas cerca; un viaje largo por ellas no rinde."
+  L["The loot arrow uses the game's interact key and no key is set for it: the game shows its own notice at every login, on every character, until \"%s\" has a key (game menu, Options, Controls). With a key you also loot the marked corpse without clicking."] =
+    "La flecha de botín usa la tecla de interacción del juego y no tiene tecla asignada: el juego muestra su propio aviso en cada inicio de sesión, en todos tus personajes, hasta que \"%s\" tenga una tecla (menú del juego, Opciones, Controles). Con una tecla también saqueas el cadáver marcado sin hacer clic."
+  L["%s can learn %s: open %s."] = "%s puede aprender %s: abre %s."
+  L["%s has %d unspent training points: open %s once so TrailScout can read what it can learn."] =
+    "%s tiene %d puntos de entrenamiento sin gastar: abre %s una vez para que TrailScout lea qué puede aprender."
   L["Pet is only content: Feed Pet for +25% damage."] = "La mascota solo está conforme: aliméntala para +25% de daño."
   L["No pet out: Call Pet."] = "Sin mascota: lanza Llamar a mascota."
   L["%d unspent talent point(s): open the talent window."] = "%d punto(s) de talento sin gastar: abre la ventana de talentos."
@@ -1212,6 +1233,31 @@ local function questObjectives(questID)
   return list
 end
 
+-- What a logged quest paid at each character level, as the client said it: the only way to
+-- learn how fast Forever cuts the XP of a quest that falls behind (it is not Classic's
+-- table). Kept per quest in TrailScoutHistory.questXp = { [id] = { level, at = { [47] = 1400 } } }.
+function session.questXpSeen(id, questLevel, xp)
+  local level = UnitLevel("player")
+  if type(level) ~= "number" or type(questLevel) ~= "number" or questLevel <= 0 then return end
+  TrailScoutHistory = TrailScoutHistory or {}
+  TrailScoutHistory.questXp = TrailScoutHistory.questXp or {}
+  local row = TrailScoutHistory.questXp[id] or { level = questLevel, at = {} }
+  row.level, row.at[level] = questLevel, xp
+  TrailScoutHistory.questXp[id] = row
+end
+
+-- At login: a quest seen at one level only says nothing once it has been turned in.
+function session.questXpPrune()
+  local seen = TrailScoutHistory and TrailScoutHistory.questXp
+  local done = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+  if type(seen) ~= "table" or not done then return end
+  for id, row in pairs(seen) do
+    local levels = 0
+    for _ in pairs(type(row.at) == "table" and row.at or {}) do levels = levels + 1 end
+    if levels < 2 and try(done, id) then seen[id] = nil end
+  end
+end
+
 -- What the client itself knows about a logged quest, for quests the quest database has no
 -- data for (most of Forever's new ones): the XP it will pay at the current level, where the
 -- game's own waypoint points next (the turn-in once the quest is complete) and who gave it.
@@ -1220,7 +1266,10 @@ local function questExtras(quest)
   if not id then return quest end
   pcall(function()
     local xp = GetQuestLogRewardXP and GetQuestLogRewardXP(id)
-    if type(xp) == "number" and xp > 0 then quest.xp = xp end
+    if type(xp) == "number" and xp > 0 then
+      quest.xp = xp
+      session.questXpSeen(id, quest.level, xp)
+    end
   end)
   pcall(function()
     if not (C_QuestLog and C_QuestLog.GetNextWaypoint) then return end
@@ -1650,6 +1699,8 @@ local function getHearth()
 end
 
 -- Free bag slots and equipment durability (lowest percent and per slot below 100%).
+session.GEAR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }
+
 local function getUpkeep()
   local u = { freeSlots = 0, totalSlots = 0, durability = {} }
   for bag = 0, 4 do
@@ -1667,6 +1718,12 @@ local function getUpkeep()
     end
   end
   u.lowestDurability = lowest
+  -- Slots with nothing in them (shirt, tabard, off hand and ranged left out: often empty on purpose).
+  local empty = {}
+  for _, slot in ipairs(session.GEAR_SLOTS) do
+    if not try(GetInventoryItemLink, "player", slot) then empty[#empty + 1] = slot end
+  end
+  u.emptySlots = empty
   return u
 end
 
@@ -1853,6 +1910,117 @@ local function petHappiness()
   return value, okDamage and damageValue or nil
 end
 
+-- What the hunter can teach the pet. On Forever Beast Training opens the trainer window
+-- (trainer type Pet) with one row per ability and rank the hunter knows how to teach, so the
+-- list can only be read while that window is open: it is kept in TrailScoutHistory with the
+-- pet's level and points at that moment. `status` is the client's: available (can be taught
+-- now), unavailable (pet level, points or family) or used (the pet has it). The second value
+-- of GetTrainerServiceCost is the training point cost on Classic; the tooltip lines are kept
+-- too, so a client that puts the cost elsewhere can still be read from a snapshot.
+-- settled = the window has had its moment to fill: an empty list is then what the game
+-- shows (its default filter hides what the pet already has), and counts as read.
+function session.petTeachRead(settled)
+  local petType = Enum and Enum.TrainerType and Enum.TrainerType.Pet
+  local kind = C_Trainer and C_Trainer.GetTrainerType and try(C_Trainer.GetTrainerType)
+  if petType == nil or kind ~= petType or not UnitExists("pet") then return end
+  local list = {}
+  for i = 1, (try(GetNumTrainerServices) or 0) do
+    -- Forever answers name, state, icon; Classic answered name, rank, state. The state is
+    -- the one that is a word of the client's ("available", "unavailable", "used", "header").
+    local name, second, third = try(GetTrainerServiceInfo, i)
+    local states = { available = true, unavailable = true, used = true, header = true }
+    local status = states[second] and second or states[third] and third or nil
+    local rank = (not states[second]) and second or nil
+    if type(name) == "string" and name ~= "" and status ~= "header" then
+      -- Beast Training costs training points. Classic gave them second; Forever gives them
+      -- first, where a class trainer has its price in copper.
+      local first, talent = try(GetTrainerServiceCost, i)
+      local points = (type(talent) == "number" and talent > 0) and talent
+        or (type(first) == "number" and first > 0) and first or nil
+      local row = { name = name, rank = (type(rank) == "string" and rank ~= "") and rank or nil, status = status,
+        points = points, levelReq = try(GetTrainerServiceLevelReq, i) }
+      pcall(function()
+        local tip = C_TooltipInfo and C_TooltipInfo.GetTrainerService and C_TooltipInfo.GetTrainerService(i)
+        local lines = {}
+        for _, line in ipairs(tip and tip.lines or {}) do
+          if type(line.leftText) == "string" and line.leftText ~= "" and #lines < 8 then lines[#lines + 1] = line.leftText end
+        end
+        if #lines > 0 then row.tip = lines end
+        if tip and tip.id then row.id = tip.id end
+        -- The rank is not in the list on Forever: the spell itself has it.
+        if not row.rank and row.id then
+          local sub = (C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(row.id))
+            or (GetSpellSubtext and GetSpellSubtext(row.id))
+          if type(sub) == "string" and sub:find("%d") then row.rank = sub end
+        end
+      end)
+      list[#list + 1] = row
+    end
+  end
+  if #list == 0 and not settled then return end  -- the client fills the window a moment after it opens
+  local points
+  for attempt = 1, 2 do
+    local get = attempt == 1 and C_PetInfo and C_PetInfo.GetPetTrainingPoints or attempt == 2 and GetPetTrainingPoints
+    local total, spent = try(get)
+    if points == nil and type(total) == "number" then points = total - (type(spent) == "number" and spent or 0) end
+  end
+  session.history().petTeach = { at = time(), pet = UnitName("pet"), level = UnitLevel("pet"), points = points, list = list }
+end
+
+-- The saved Beast Training list of the pet that is out, or nil. A list saved by 1.20.0's
+-- first reading of the window (the icon where the state belongs) counts as not read.
+function session.petTeachSaved()
+  local saved = session.history().petTeach
+  if not saved or saved.pet ~= UnitName("pet") then return nil end
+  local first = saved.list and saved.list[1]
+  if first and type(first.status) ~= "string" then return nil end
+  return saved
+end
+
+-- The rows of the saved list the pet could be taught now: the highest rank of each ability
+-- it does not have yet. `known` = { [name] = rank number } from the pet's own page; a row
+-- with no rank counts as taught when the pet has the ability and nothing is left to pay.
+-- A row the client called unavailable is counted once the reason it gave has gone: the pet
+-- reached the level asked, or has the points. One with no such reason (another family's
+-- ability) stays out.
+function session.petTeachable(level, points, known)
+  local saved = session.petTeachSaved()
+  if not saved then return nil end
+  level, known = level or UnitLevel("pet") or 0, known or {}
+  local best, order = {}, {}
+  for _, row in ipairs(saved.list or {}) do
+    local fits = (not row.levelReq or row.levelReq <= level) and (not row.points or not points or row.points <= points)
+    local was = (row.levelReq and saved.level and row.levelReq > saved.level)
+      or (row.points and saved.points and row.points > saved.points)
+    if fits and (row.status == "available" or (row.status == "unavailable" and was)) then
+      local rank = tonumber(tostring(row.rank or ""):match("%d+")) or 0
+      local need = row.levelReq or 0
+      local top = best[row.name]
+      if not top then order[#order + 1] = row.name end
+      if not top or rank > top.n or (rank == top.n and need > top.need) then
+        best[row.name] = { n = rank, need = need, row = row }
+      end
+    end
+  end
+  local out = {}
+  for _, name in ipairs(order) do
+    local top, has = best[name], known[name]
+    local taught = has ~= nil and ((top.n > 0 and has >= top.n) or (top.n == 0 and not top.row.points))
+    if not taught then out[#out + 1] = top.row end
+  end
+  return out
+end
+
+-- { [ability] = rank number } of what the pet's own page lists; 0 for one with no rank.
+function session.petKnown(abilities)
+  local known = {}
+  for _, a in ipairs(abilities or {}) do
+    local n = tonumber(tostring(a.rank or ""):match("%d+")) or 0
+    if not known[a.name] or n > known[a.name] then known[a.name] = n end
+  end
+  return known
+end
+
 local function getPet()
   if not UnitExists("pet") then return nil end
   local pet = { name = UnitName("pet"), level = UnitLevel("pet"), family = try(UnitCreatureFamily, "pet") }
@@ -1923,6 +2091,14 @@ local function getPet()
     session.petApi = #names > 0 and names or false  -- the global table is read once a session
   end
   if pet.trainingPoints == nil and session.petApi then pet.trainingApi = session.petApi end
+  -- The Beast Training list as it was last read, and what of it fits the pet now.
+  pcall(function()
+    local saved = session.petTeachSaved()
+    if saved then
+      pet.teach = saved
+      pet.teachNow = session.petTeachable(pet.level, pet.trainingPoints, session.petKnown(pet.abilities))
+    end
+  end)
   return pet
 end
 
@@ -2035,6 +2211,7 @@ local function history()
   h.xpTotal = h.xpTotal or 0
   return h
 end
+session.history = history  -- for code defined above this point
 
 local function push(list, entry)
   list[#list + 1] = entry
@@ -2071,6 +2248,7 @@ local function partyMembers()
       local _, class = UnitClass(unit)
       -- Online flag and map position tell whether the member can actually help right now.
       local entry = { name = UnitName(unit), level = UnitLevel(unit), class = class }
+      pcall(function() entry.race = plain(select(2, UnitRace(unit))) end)
       -- Connection state can come back as a restricted value; any test on it must stay inside pcall.
       pcall(function() entry.online = (UnitIsConnected(unit) == true) and "yes" or "no" end)
       pcall(function()
@@ -2915,6 +3093,8 @@ frame:RegisterEvent("PLAYER_LEVEL_UP")
 frame:RegisterEvent("PLAYER_DEAD")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+pcall(frame.RegisterEvent, frame, "ZONE_CHANGED")
+pcall(frame.RegisterEvent, frame, "PLAYER_CAMPING")
 frame:RegisterEvent("START_LOOT_ROLL")
 frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("TAXIMAP_OPENED")
@@ -2957,6 +3137,8 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
   for _, key in ipairs(session.SOFT_EVENTS[event] or {}) do heavyFresh[key] = nil end
   if event == "PLAYER_LOGIN" then
     pcall(session.lootArrowApply)
+    pcall(session.questXpPrune)
+    if C_Timer and C_Timer.After then C_Timer.After(8, function() pcall(session.interactKeyHint) pcall(remind.restedAtLogin) end) end
     session.costSince = GetTime()
     -- Clean recipe lists saved under the wrong profession by older versions.
     pcall(function()
@@ -3016,6 +3198,11 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
     onDeath()
   elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
     onZoneChange()
+    if C_Timer and C_Timer.After then C_Timer.After(3, function() pcall(remind.deathSpot) end) end
+  elseif event == "ZONE_CHANGED" then
+    pcall(remind.deathSpot)
+  elseif event == "PLAYER_CAMPING" then
+    pcall(remind.campingOutside)
   elseif event == "PLAYER_LOGOUT" then
     -- Fires on /reload and logout: refresh the snapshot so a plain /reload is enough.
     -- The periodic refresh already holds a fresh snapshot; this only adds a last update when data is still readable.
@@ -3058,9 +3245,12 @@ function session.onEvent(_, event, arg1, arg2, arg3, arg4)
     pcall(remind.questReward)
   elseif event == "TRAINER_SHOW" or event == "TRAINER_UPDATE" then
     captureTrainer()
+    pcall(session.petTeachRead)
     -- The client fills the list a moment after the window opens: read it again.
     if event == "TRAINER_SHOW" and C_Timer then
-      C_Timer.After(1, function() pcall(captureTrainer) end)
+      C_Timer.After(1, function() pcall(captureTrainer) pcall(session.petTeachRead, true) scheduleAlerts() end)
+    else
+      pcall(scheduleAlerts)  -- a rank just taught leaves the list: say what is left
     end
   elseif event == "MERCHANT_SHOW" then
     captureMerchant()
@@ -3612,7 +3802,13 @@ function remind.stopDone(point)
     local met
     if state == "have" then met = q ~= nil
     elseif state == "gone" then met = q == nil
-    else met = q == nil or (q.complete and true or false) end
+    else
+      met = q == nil or (q.complete and true or false)
+      -- A third value ties the stop to one objective of the quest: the place is done when
+      -- that line is, though the quest is not.
+      local line = not met and type(rule[3]) == "number" and type(q.objectives) == "table" and q.objectives[rule[3]]
+      if line and line.done then met = true end
+    end
     if not met then return false end
   end
   return true
@@ -5169,6 +5365,12 @@ local ALERT_LIMITS = {
   -- does not say what an item feeds, so the vendor foods of each diet are listed (Classic's
   -- vendor foods; one Forever added is simply not counted). Diet names come localized.
   petFood = 20,
+  emptySlotLevel = 30,  -- level from which an empty neck, ring or trinket slot is worth a line
+  restedRepeat = 3600,  -- seconds before the rested XP line is said again at login
+  deathSpot = 2,        -- deaths in one place from which arriving there is announced
+  deathSpotRepeat = 1800,
+  nearLevel = 0.9,      -- share of the level's XP from which the quests about to pay less are named
+  petPoints = 10,       -- unspent pet training points from which to ask for the Beast Training list
   foods = {
     meat = { 117, 2287, 3770, 3771, 4599, 8952 },
     fish = { 787, 4592, 4593, 4594, 21552, 8957 },
@@ -5234,8 +5436,19 @@ local ALERT_SETTING = {
   ammo = "alert_ammo", petDead = "alert_pet", petUnhappy = "alert_pet", petContent = "alert_pet",
   petMissing = "alert_pet", bags = "alert_bags", durability = "alert_durability", talents = "alert_talents",
   petFood = "alert_pet", questLog = "alert_quests", drinks = "alert_ammo", imbue = "alert_buffs",
+  petTeach = "alert_pet", petTeachRead = "alert_pet", questDecay = "alert_quests",
   shield = "alert_buffs", demon = "alert_pet",
 }
+
+-- A notice the player must not miss: large text in the middle of the screen, the warning
+-- sound and the chat line.
+function session.shout(text)
+  if RaidNotice_AddMessage and RaidWarningFrame then
+    pcall(RaidNotice_AddMessage, RaidWarningFrame, text, { r = 1, g = 0.5, b = 0.1 })
+  end
+  if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound, SOUNDKIT.RAID_WARNING) end
+  say(text)
+end
 
 -- `once`: warn a single time while the condition lasts, instead of repeating.
 local function alert(key, active, text, once)
@@ -5248,11 +5461,7 @@ local function alert(key, active, text, once)
   local now = GetTime()
   if alertState[key] and (once or now - alertState[key] < ALERT_LIMITS.repeatSeconds) then return end
   alertState[key] = now
-  if RaidNotice_AddMessage and RaidWarningFrame then
-    pcall(RaidNotice_AddMessage, RaidWarningFrame, text, { r = 1, g = 0.5, b = 0.1 })
-  end
-  if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound, SOUNDKIT.RAID_WARNING) end
-  say(text)
+  session.shout(text)
 end
 
 local function itemClassID(itemID)
@@ -5318,6 +5527,126 @@ function remind.petFood()
 end
 
 -- Same at a vendor that sells water, for a class that drinks.
+-- A pet with something to learn: named when the saved Beast Training list has an ability
+-- that fits it now. With points to spend and no list read for this pet, asks once for the
+-- window to be opened, since the list can only be read there.
+function remind.petTeach(busy)
+  local name = UnitName("pet")
+  local known = session.petTeachSaved() ~= nil
+  local points
+  for attempt = 1, 2 do
+    local get = attempt == 1 and C_PetInfo and C_PetInfo.GetPetTrainingPoints or attempt == 2 and GetPetTrainingPoints
+    local total, spent = try(get)
+    if points == nil and type(total) == "number" then points = total - (type(spent) == "number" and spent or 0) end
+  end
+  local training = spellName(5149) or "Beast Training"
+  local pet = known and getPet()
+  local rows = pet and session.petTeachable(pet.level, points, session.petKnown(pet.abilities)) or {}
+  local names = {}
+  for i = 1, math.min(#rows, 3) do
+    local row = rows[i]
+    names[#names + 1] = row.name .. (row.rank and (" " .. row.rank) or "")
+      .. (row.points and string.format(T(" (%d points)"), row.points) or "")
+  end
+  alert("petTeach", #names > 0 and not busy,
+    string.format(T("%s can learn %s: open %s."), tostring(name), table.concat(names, ", "), training), true)
+  alert("petTeachRead", not known and not busy and (points or 0) >= ALERT_LIMITS.petPoints,
+    string.format(T("%s has %d unspent training points: open %s once so TrailScout can read what it can learn."),
+      tostring(name), points or 0, training), true)
+end
+
+-- Close to the next level, once: the finished quests that will pay less after it. A quest
+-- pays in full up to five levels below the character and less with each level past that;
+-- one far below already pays its floor and is left out.
+function remind.questDecay(busy)
+  local xp, max, level = UnitXP("player"), UnitXPMax("player"), UnitLevel("player")
+  local near = type(xp) == "number" and type(max) == "number" and max > 0 and xp / max >= ALERT_LIMITS.nearLevel
+  if not near then return alert("questDecay", false) end
+  if alertState.questDecay then return end  -- said for this level
+  if busy then return end
+  local names = {}
+  for _, quest in ipairs(session.questLog()) do
+    local gap = type(quest.level) == "number" and quest.level > 0 and level - quest.level
+    if quest.complete and quest.title and gap and gap >= 5 and gap <= 8 and #names < 4 then
+      names[#names + 1] = string.format("%s (%d)", quest.title, quest.level)
+    end
+  end
+  alert("questDecay", #names > 0,
+    string.format(T("Level %d is close. Finished quests that pay less XP after it: %s. Turn in the ones near you first; a long trip for them does not pay."),
+      level + 1, table.concat(names, ", ")), true)
+  if #names == 0 then alertState.questDecay = GetTime() end  -- nothing to say: do not read the log again
+end
+
+-- Jewellery slots with nothing in them, from the level where such items show up: said again
+-- only when the set of empty slots changes, so a /reload does not repeat it.
+function remind.emptySlots(u)
+  local level = UnitLevel("player")
+  local names = { [2] = T("Neck"), [11] = T("Finger"), [12] = T("Finger"), [13] = T("Trinket"), [14] = T("Trinket") }
+  local list, ids = {}, {}
+  for _, slot in ipairs(u.emptySlots or {}) do
+    if names[slot] and type(level) == "number" and level >= ALERT_LIMITS.emptySlotLevel then
+      list[#list + 1], ids[#ids + 1] = names[slot], tostring(slot)
+    end
+  end
+  local h, key = history(), table.concat(ids, ",")
+  if key == (h.emptySlotsSaid or "") then return end
+  h.emptySlotsSaid = key
+  if key == "" or not setting("alert_durability") then return end
+  say(string.format(T("Nothing equipped in: %s. Anything with stats there is a gain: look at quest rewards in the Quests tab."),
+    table.concat(list, ", ")))
+end
+
+-- Rested XP at login, at most once an hour: how much there is and what it covers.
+function remind.restedAtLogin()
+  local rested, max = GetXPExhaustion and GetXPExhaustion() or 0, UnitXPMax("player")
+  local h = history()
+  if type(rested) ~= "number" or rested <= 0 or type(max) ~= "number" or max <= 0 then return end
+  if h.restedSaidAt and time() - h.restedSaidAt < ALERT_LIMITS.restedRepeat then return end
+  h.restedSaidAt = time()
+  if not alertSettings().enabled then return end
+  say(string.format(T("Rested XP: %d (%d%% of this level). Kills pay double until it is used up; quests do not use it."),
+    rested, math.floor(rested / max * 100 + 0.5)))
+end
+
+-- The logout countdown started outside an inn or a city.
+function remind.campingOutside()
+  if not alertSettings().enabled or (IsResting and IsResting()) then return end
+  local level = UnitLevel("player")
+  if type(level) == "number" and GetMaxPlayerLevel and level >= (try(GetMaxPlayerLevel) or 999) then return end
+  -- On screen, not only in chat: the logout countdown is what the player is looking at.
+  session.shout(T("Logging out outside an inn or a city: rested XP builds up slower here."))
+end
+
+-- Arriving where this character died two or more times: how often and to whom. At most once
+-- every half hour for a place.
+function remind.deathSpot()
+  if not alertSettings().enabled then return end
+  local loc = getLocation()
+  local zone, sub = loc.zone, loc.subZone
+  if type(zone) ~= "string" or zone == "" then return end
+  if sub == "" then sub = nil end
+  local count, killers, seen = 0, {}, {}
+  for _, d in ipairs(history().deaths or {}) do
+    local dsub = d.subZone ~= "" and d.subZone or nil
+    if d.zone == zone and dsub == sub then
+      count = count + 1
+      if d.killer and not seen[d.killer] and #killers < 3 then
+        seen[d.killer] = true
+        local what = d.killerIsPlayer and T("a player") or (type(d.killerLevel) == "number" and d.killerLevel > 0
+          and string.format(T("level %d"), d.killerLevel)) or nil
+        killers[#killers + 1] = what and string.format("%s (%s)", d.killer, what) or d.killer
+      end
+    end
+  end
+  if count < ALERT_LIMITS.deathSpot then return end
+  local h, place = history(), sub or zone
+  h.deathSpotSaid = h.deathSpotSaid or {}
+  if h.deathSpotSaid[place] and time() - h.deathSpotSaid[place] < ALERT_LIMITS.deathSpotRepeat then return end
+  h.deathSpotSaid[place] = time()
+  local by = #killers > 0 and string.format(T(" Killed by: %s."), table.concat(killers, ", ")) or ""
+  say(string.format(T("You died %d times in %s.%s"), count, place, by))
+end
+
 function remind.drinks()
   if ALERT_LIMITS.manaless[playerClass()] or not alertSettings().enabled then return end
   local sells = {}
@@ -5554,7 +5883,10 @@ local function checkAlerts()
       local happiness = not petDead and petHappiness()
       alert("petUnhappy", happiness == 1, T("Pet is unhappy (75% damage, may run away): Feed Pet now."))
       alert("petContent", happiness == 2 and not inCombat, T("Pet is only content: Feed Pet for +25% damage."))
+      pcall(remind.petTeach, petDead or inCombat)
     else
+      alert("petTeach", false)
+      alert("petTeachRead", false)
       alert("petDead", false)
       alert("petUnhappy", false)
       alert("petContent", false)
@@ -5627,7 +5959,10 @@ local function checkAlerts()
       string.format(T("Quest log almost full (%d/%d).%s"), size.count, size.max, hint), true)
   end)
 
+  pcall(remind.questDecay, inCombat or dead)
+
   local u = getUpkeep()
+  pcall(remind.emptySlots, u)
   alert("bags", u.freeSlots <= ALERT_LIMITS.freeSlots,
     string.format(T("Bags almost full: %d free slot(s)."), u.freeSlots))
   alert("durability", not dead and u.lowestDurability < ALERT_LIMITS.durability,
@@ -6569,6 +6904,19 @@ function session.lootIconOn()
   return type(s) == "table" and s.lootIcon == true
 end
 
+-- The loot arrow turns on the game's interact key, a setting all characters of the account
+-- share. With no key bound to it the client shows its own notice at every login, on every
+-- character: say once what that notice is and where the key is set.
+function session.interactKeyHint()
+  if type(GetBindingKey) ~= "function" then return false end
+  local get = GetCVar or (C_CVar and C_CVar.GetCVar)
+  local on = session.lootIconOn() or (get and tostring(try(get, "SoftTargetInteract") or "0") ~= "0")
+  if not on or try(GetBindingKey, "INTERACTTARGET") then return false end
+  local name = type(BINDING_NAME_INTERACTTARGET) == "string" and BINDING_NAME_INTERACTTARGET or "Interact With Target"
+  say(string.format(T("The loot arrow uses the game's interact key and no key is set for it: the game shows its own notice at every login, on every character, until \"%s\" has a key (game menu, Options, Controls). With a key you also loot the marked corpse without clicking."), name))
+  return true
+end
+
 function session.setLootIcon(on)
   local get = GetCVar or (C_CVar and C_CVar.GetCVar)
   local set = SetCVar or (C_CVar and C_CVar.SetCVar)
@@ -6584,6 +6932,7 @@ function session.setLootIcon(on)
   if on then
     session.lootIconSet()
     say(T("The nearest corpse with loot now gets an arrow and an icon when you are near. Give a key to Interact with Target in the game's key bindings to loot without clicking."))
+    session.interactKeyHint()
   else
     -- A value the player changed meanwhile is theirs: only ours goes back.
     for cvar, value in pairs(session.LOOT_ICON_CVARS) do

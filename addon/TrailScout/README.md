@@ -198,7 +198,7 @@ is stored under `errors`.
 | `xp`, `xpMax`, `rested`, `money`, `healthMax` | Progress and gold. Current health is a protected value on this client, so only the maximum is kept |
 | `location` | Zone, subzone, map ID, map name and x,y in percent |
 | `instance`, `currentRun` | Current instance and the dungeon run in progress (XP so far) |
-| `party` | Party members: name, class, level, online flag, map ID, map name and x,y |
+| `party` | Party members: name, class, level, online flag, map ID, map name and x,y, and race |
 | `onlineFriends` | Online friends from the friend list, Battle.net friends playing WoW, the guild and communities: name, level, class, zone, realm and source (`friend`, `bnet`, `guild`, `community`) |
 | `guild` | Guild name, own rank and rank index, members and members online; absent when not in a guild |
 | `communities` | Every subscribed community except the guild: name, type (`bnet`, `wow`, `other`), member count and online members with level, class and zone |
@@ -212,11 +212,11 @@ is stored under `errors`.
 | `talents`, `unspentTalentPoints` | Full talent trees (trait system, classic API as fallback). Trait nodes carry `desc` (the game's description), `open` (prerequisites met) and `canBuy` (a point can be spent on it now) |
 | `traitSystems`, `traitApi` | Every other trait system the client exposes, such as the Legacy perk trees, in the same shape as `talents`. While none is found, `traitApi` lists the client's trait-related API names so the gap can be diagnosed |
 | `spellbook`, `actionBars` | Known spells with rank, and what sits in each action slot |
-| `pet` | Name, family, level, XP, happiness (1 unhappy, 2 content, 3 happy) with its damage percentage, loyalty, the food types it eats, the abilities it knows with their rank (`abilities`) and its unspent training points (`trainingPoints`); when the client reports none, the names of its pet functions instead (`trainingApi`) |
+| `pet` | Name, family, level, XP, happiness (1 unhappy, 2 content, 3 happy) with its damage percentage, loyalty, the food types it eats, the abilities it knows with their rank (`abilities`) and its unspent training points (`trainingPoints`); when the client reports none, the names of its pet functions instead (`trainingApi`). `teach` is the Beast Training list as last read (each ability with rank, status, training-point cost and pet level required, plus the pet's level and points then) and `teachNow` the rows that fit the pet now; both are missing until the player opens Beast Training once |
 | `hearth` | Hearthstone bind location and cooldown left |
 | `reputations` | Every faction the Reputation pane lists: `standing` from 1 (Hated) to 8 (Exalted), with the points earned inside it (`value` of `max`). A header left collapsed in the pane hides its factions from the client, so it is kept by name with `collapsed` |
 | `mapSizes` | Width and height in yards of every zone map the client knows, so the offline tools can turn map percent into walking time |
-| `upkeep` | Free bag slots and durability |
+| `upkeep` | Free bag slots and durability, and `emptySlots`: the gear slots with nothing in them |
 | `flights` | Known flight paths (recorded whenever the flight map opens) |
 | `buffs`, `debuffs` | Active auras with stacks and time left |
 | `lastQuestWindow`, `lastTrainer`, `lastMerchant` | Last quest reward window, trainer and vendor opened, with items and costs |
@@ -261,6 +261,8 @@ talent changes, and every 20 seconds.
 | Pet unhappy (hunter) | Happiness 1 (75% damage, may run away) | Feed Pet now |
 | Pet content (hunter) | Happiness 2, out of combat | Feed Pet for +25% damage |
 | No pet (hunter, level 10+) | No pet out, out of combat, not resting, mounted or flying | Call Pet |
+| Pet can learn something (hunter) | The Beast Training list read earlier has an ability or rank the pet does not have yet that fits its level and unspent training points, out of combat; once | Names up to three with their cost |
+| Pet training not read (hunter) | 10 or more unspent training points and no list read for this pet (a window the game shows empty counts as read); once | Open Beast Training once so the list can be read |
 | Unspent talent points | One or more points free, out of combat | Open the talent window |
 | Class buff not up | Out of combat, not resting or mounted: you know a long self buff of your class and have none of its group up (hunter Aspect; shaman Lightning Shield; paladin Aura and Blessing, a Greater one counts; warlock Demon Skin or Armor; priest Inner Fire and Fortitude; mage Armor and Arcane Intellect; druid Mark of the Wild and Thorns) | Names the spell to cast. Classic's spell list: one Forever dropped is never known, so never warns |
 | Weapon with no imbue (shaman, level 10+) | Main hand weapon equipped with no temporary enchant, out of combat | Cast a weapon enchant |
@@ -271,7 +273,13 @@ talent changes, and every 20 seconds.
 | Drinks low (classes with mana) | A vendor window opens that sells water, with fewer than 10 vendor drinks in the bags | Names the drink to buy |
 | Pet food low (hunter) | A vendor window opens that sells a food the pet eats, with fewer than 20 of its vendor foods in the bags | Names the food to buy. Vendor foods are Classic's list per diet |
 | Quest log almost full | 3 free entries or fewer, out of combat; once each time it fills up | Lists up to four unfinished gray quests to drop |
+| Quests about to pay less | 90% of the level done and a finished quest five to eight levels below the character in the log; once per level | Names up to four to turn in first when they are near |
 | Bags almost full | 2 free bag slots or fewer | — |
+| Empty jewellery slot | Level 30 or more with nothing in a neck, ring or trinket slot; once, and again when the set of empty slots changes (follows the durability switch) | Look at quest rewards in the Quests tab |
+| Rested XP at login | Rested XP above zero; at most once an hour | Says how much and what share of the level |
+| Logging out away from an inn | The logout countdown starts outside a rest area, below the level cap; on screen and in chat | — |
+| A place you died in | Arriving in a subzone with two or more recorded deaths; at most every half hour for a place | Says how often and names up to three killers |
+| Interact key not bound | The loot arrow (or the game's interact key) is on and Interact With Target has no key; at login and when the arrow is ticked | Says where to bind it |
 | Low durability | Any equipped item below 25% | Repair |
 
 Ammo is counted from the bag stacks (quiver included), since the ammo slot only references

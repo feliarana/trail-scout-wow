@@ -212,7 +212,10 @@ function UnitName(unit)
   return STUB.units[unit] and STUB.units[unit].name
 end
 function UnitClass(unit) if unit == "player" then return STUB.player.class, STUB.player.class end end
-function UnitRace() return STUB.player.race, STUB.player.race end
+function UnitRace(unit)
+  if unit and STUB.units[unit] and STUB.units[unit].race then return STUB.units[unit].race, STUB.units[unit].race end
+  return STUB.player.race, STUB.player.race
+end
 function UnitFactionGroup() return STUB.player.faction end
 function UnitLevel(unit)
   if unit == "pet" then return STUB.pet and STUB.pet.level end
@@ -694,4 +697,33 @@ function STUB.installTradeSkills()
   end
   function C_TradeSkillUI.GetRecipeItemLink(id) return "|Hitem:" .. tostring(STUB.recipeIDs[id].makes) .. "::|h[x]|h" end
   function C_TradeSkillUI.GetRecipeNumItemsProduced(id) return STUB.recipeIDs[id].count end
+end
+
+-- STUB.installPetTrainer(rows) opens Beast Training as Forever does: a trainer window of
+-- type Pet. rows = { { name, rank, status, points, levelReq }, ... }; STUB.trainerType can be
+-- set to another value for a class trainer. The answers come in Forever's order (name,
+-- state, icon; points first, the rank on the spell); STUB.trainerClassic = true gives
+-- Classic's (name, rank, state; points second).
+function STUB.installPetTrainer(rows)
+  STUB.trainerRows = rows
+  Enum = Enum or {}
+  Enum.TrainerType = { Class = 0, Mount = 1, Tradeskill = 2, Pet = 3 }
+  STUB.trainerType = Enum.TrainerType.Pet
+  C_Trainer = { GetTrainerType = function() return STUB.trainerType end }
+  function GetNumTrainerServices() return #STUB.trainerRows end
+  function GetTrainerServiceInfo(i)
+    local r = STUB.trainerRows[i]
+    if STUB.trainerClassic then return r[1], r[2], r[3] end
+    return r[1], r[3], 136094
+  end
+  function GetTrainerServiceCost(i)
+    if STUB.trainerClassic then return 0, STUB.trainerRows[i][4] or 0, 0 end
+    return STUB.trainerRows[i][4] or 0, 0, 0
+  end
+  function GetSpellSubtext(id) local r = STUB.trainerRows[id - 1000] return r and r[2] end
+  function GetTrainerServiceLevelReq(i) return STUB.trainerRows[i][5] end
+  C_TooltipInfo = C_TooltipInfo or {}
+  function C_TooltipInfo.GetTrainerService(i)
+    return { id = 1000 + i, lines = { { leftText = STUB.trainerRows[i][1] }, { leftText = "" } } }
+  end
 end
