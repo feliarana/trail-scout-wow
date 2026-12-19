@@ -98,6 +98,7 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L[" (requires level %d)"] = " (requiere nivel %d)"
   L["upgrade, +%.1f points%s"] = "mejora, +%.1f puntos%s"
   L["not better than yours (%.1f)%s"] = "no mejora lo tuyo (%.1f)%s"
+  L["about the same as yours (+%.1f)%s"] = "casi igual a lo tuyo (+%.1f)%s"
   L["not for you (%s)"] = "no es para ti (%s)"
   L["equipped, score %.1f"] = "equipado, puntaje %.1f"
   L["%+.1f vs equipped"] = "%+.1f contra lo equipado"
@@ -291,6 +292,10 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L[" Low-level quests you could drop: %s."] = " Misiones de nivel bajo que puedes abandonar: %s."
   L["Pet food is low (%d left): this vendor sells %s."] = "Queda poca comida para la mascota (%d): este vendedor vende %s."
   L["Quest reward: take %s (upgrade, +%.1f points)."] = "Recompensa: elige %s (mejora, +%.1f puntos)."
+  L["%s is ready: use it next to this %s for a second herb."] = "%s está listo: úsalo junto a esta %s para sacar una segunda hierba."
+  L["Cultivation ready with an herb next to you (tauren; needs the loot arrow)"] =
+    "Cultivo listo con una hierba a tu lado (tauren; necesita la flecha de botín)"
+  L["Quest reward: %s is a slight upgrade (+%.1f points)."] = "Recompensa: %s es una mejora leve (+%.1f puntos)."
   L["Quest reward: none is an upgrade for you. %s sells for the most (%s)."] =
     "Recompensa: ninguna es mejora para ti. %s es la que más vale al venderla (%s)."
   L["Low ammo or class supplies (shards, reagents)"] =
@@ -399,6 +404,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["View route"] = "Ver ruta"
   L["Quests"] = "Misiones"
   L["Copy for an AI"] = "Copiar para una IA"
+  L["Tick the box at the left of one or more quests first, then press Copy for an AI."] =
+    "Marca primero la casilla a la izquierda de una o más misiones y después presiona Copiar para una IA."
   L["Opens the world map on the zone where this quest starts, and points the arrow at it."] =
     "Abre el mapa grande en la zona donde empieza esta misión y apunta la flecha hacia ahí."
   L["Tick the quests you are interested in, then press this: a box opens with your character's summary and those quests, to paste into an AI chat and get a route back."] =
@@ -435,6 +442,8 @@ if clientLocale == "esMX" or clientLocale == "esES" then
   L["Dungeon"] = "Calabozo"
   L["Raid"] = "Banda"
   L["Rewards"] = "Recompensas"
+  L["From the quest database: the game has not confirmed these rewards yet."] =
+    "De la base de datos de misiones: el juego todavía no confirmó estas recompensas."
   L["Most experience first, at your level. Same as /scout quests xp."] =
     "Primero las que dan más experiencia a tu nivel. Igual que /scout quests xp."
   L["The quests whose reward improves your gear most first, by your stat weights. Same as /scout quests items."] =
@@ -1100,6 +1109,11 @@ local function judgeItem(link)
   local note = ""
   if e.reqLevel and e.reqLevel > UnitLevel("player") then note = string.format(T(" (requires level %d)"), e.reqLevel) end
   if e.delta > 0.5 then
+    -- A gain under 3% of what is worn is a tie, not a reason to roll need: a weapon scoring
+    -- 300 moves by a point or two on stats that barely matter.
+    if (e.current or 0) > 0 and e.delta < e.current * 0.03 then
+      return "GREED", string.format(T("about the same as yours (+%.1f)%s"), e.delta, note), e.delta
+    end
     return "NEED", string.format(T("upgrade, +%.1f points%s"), e.delta, note), e.delta
   end
   return "GREED", string.format(T("not better than yours (%.1f)%s"), e.delta, note), e.delta
@@ -2964,6 +2978,8 @@ local function buildSnapshot()
   section("xp", function() return UnitXP("player") end)
   section("xpMax", function() return UnitXPMax("player") end)
   section("rested", function() return GetXPExhaustion() or 0 end)
+  -- Whether the game counts the character as resting right now (inn or city).
+  section("resting", function() return IsResting and IsResting() and true or false end)
   section("money", function() return GetMoney() end)
   -- Current health is a protected "secret" value on this client: storing it makes the
   -- SavedVariables write trip the "blocked action" dialog, so only the maximum is kept.
@@ -5782,12 +5798,14 @@ end
 
 -- A quest that lets the player pick a reward: say which one is the upgrade, or, when none
 -- is, which sells for the most; silent when none of them sells. Shares the loot advice switch.
+-- A gain under half a point is still named, as a slight one: at low level a few points of
+-- armor are all an upgrade is, and "none is an upgrade" would be wrong.
 function remind.questReward(attempt)
   if not (hasWeights() and setting("lootAdvice")) then return end
   local count = try(GetNumQuestChoices) or 0
   if count < 2 then return end
   local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-  local best, bestDelta, rich, richPrice
+  local best, bestDelta, rich, richPrice, slight, slightDelta
   for i = 1, count do
     local link = try(GetQuestItemLink, "choice", i)
     local e = link and evaluateItem(link)
@@ -5799,11 +5817,14 @@ function remind.questReward(attempt)
       return
     end
     if e.delta and not e.equipped and e.delta > (bestDelta or 0.5) then best, bestDelta = link, e.delta end
+    if e.delta and not e.equipped and e.delta > (slightDelta or 0.04) then slight, slightDelta = link, e.delta end
     local price = select(11, try(getInfo, link)) or 0
     if price > (richPrice or -1) then rich, richPrice = link, price end
   end
   if best then
     say(string.format(T("Quest reward: take %s (upgrade, +%.1f points)."), best, bestDelta))
+  elseif slight then
+    say(string.format(T("Quest reward: %s is a slight upgrade (+%.1f points)."), slight, slightDelta))
   elseif rich and richPrice > 0 then
     -- Rewards no vendor buys (a choice of mounts, of quest items) are a matter of taste:
     -- "sells for the most (0g 0s 0c)" would only mislead.
@@ -6502,19 +6523,70 @@ function survey.confirmed(questID)
   return type(title) == "string" and title ~= ""
 end
 
--- The reward items the game holds for a quest, choices first: { { id =, name = }, ... }.
--- Empty when the client has not been told yet, nil on a client that cannot be asked about a
--- quest outside the log (there the same calls answer for the quest selected in the log).
-function survey.rewards(questID)
-  if not (C_QuestLog and C_QuestLog.RequestLoadQuestByID and GetNumQuestLogChoices and GetQuestLogChoiceInfo) then return nil end
-  local items = {}
-  for _, source in ipairs({ { GetNumQuestLogChoices, GetQuestLogChoiceInfo }, { GetNumQuestLogRewards, GetQuestLogRewardInfo } }) do
-    local count = try(source[1], questID)
-    for i = 1, type(count) == "number" and count or 0 do
-      local name, _, _, _, _, itemID = try(source[2], i, questID)
-      if type(itemID) == "number" or type(name) == "string" then
-        items[#items + 1] = { id = type(itemID) == "number" and itemID or nil, name = type(name) == "string" and name or nil }
+-- { [questID] = { itemID, ... } }: what each quest rewards by the quest database, whose item
+-- table lists the quests that reward each item. Built once, a slice per frame (the table
+-- has some 24,000 items); nil until it is ready, and the list is read again when it is.
+survey.INDEX_SLICE = 4000
+survey.DB_SCORED = 100  -- quests scored from the database's rewards in one pass
+function survey.rewardIndex()
+  if survey.index or survey.indexing then return survey.index end
+  local db = questieModule("QuestieDB")
+  if not (db and type(db.ItemPointers) == "table" and db.QueryItemSingle) then return nil end
+  local ids = {}
+  for id in pairs(db.ItemPointers) do
+    if type(id) == "number" then ids[#ids + 1] = id end
+  end
+  local index, at = {}, 0
+  survey.indexing = true
+  local function slice()
+    local stop = C_Timer and math.min(at + survey.INDEX_SLICE, #ids) or #ids
+    for i = at + 1, stop do
+      local quests = try(db.QueryItemSingle, ids[i], "questRewards")
+      for _, questID in pairs(type(quests) == "table" and quests or {}) do
+        if type(questID) == "number" then
+          index[questID] = index[questID] or {}
+          table.insert(index[questID], ids[i])
+        end
       end
+    end
+    at = stop
+    if at < #ids then
+      C_Timer.After(0, slice)
+      return
+    end
+    survey.index, survey.indexing = index, nil
+    if survey.list then survey.refill() end
+    if survey.onUpdate then survey.onUpdate() end
+  end
+  slice()
+  return survey.index
+end
+
+-- The reward items of a quest, choices first: { { id =, name = }, ... }. What the game holds
+-- comes first; while it has not been told, the quest database's list stands in, marked
+-- `fromDB`. Empty when neither knows, nil on a client that cannot be asked about a quest
+-- outside the log and has no database list for it.
+function survey.rewards(questID)
+  local items
+  if C_QuestLog and C_QuestLog.RequestLoadQuestByID and GetNumQuestLogChoices and GetQuestLogChoiceInfo then
+    items = {}
+    for _, source in ipairs({ { GetNumQuestLogChoices, GetQuestLogChoiceInfo }, { GetNumQuestLogRewards, GetQuestLogRewardInfo } }) do
+      local count = try(source[1], questID)
+      for i = 1, type(count) == "number" and count or 0 do
+        local name, _, _, _, _, itemID = try(source[2], i, questID)
+        if type(itemID) == "number" or type(name) == "string" then
+          items[#items + 1] = { id = type(itemID) == "number" and itemID or nil, name = type(name) == "string" and name or nil }
+        end
+      end
+    end
+  end
+  local ids = (not items or #items == 0) and survey.rewardIndex() and survey.index[questID]
+  if ids then
+    local db = questieModule("QuestieDB")
+    items = { fromDB = true }
+    for _, id in ipairs(ids) do
+      local name = db and db.QueryItemSingle and try(db.QueryItemSingle, id, "name")
+      items[#items + 1] = { id = id, name = type(name) == "string" and name or nil }
     end
   end
   return items
@@ -6551,8 +6623,23 @@ function survey.fillRewards()
     if not e.confirmed and not e.missing and survey.requested[e.id] then pending = true end
     e.items = survey.rewards(e.id)
     local best, waiting = survey.bestReward(e.items)
-    e.best = best
+    e.best, e.waiting = best, waiting
     if waiting or (e.items and #e.items == 0) then pending = true end
+  end
+  -- The rest of the list is not asked of the server. What the quest database says those
+  -- quests reward is scored a batch at a time, so the "Reward" order ranks the whole list.
+  local scored = 0
+  for _, e in ipairs(survey.index and survey.list or {}) do
+    if survey.index[e.id] and (e.waiting or not e.items or #e.items == 0) then
+      if scored >= survey.DB_SCORED then
+        pending = true
+        break
+      end
+      scored = scored + 1
+      e.items = survey.rewards(e.id)
+      e.best, e.waiting = survey.bestReward(e.items)
+      if e.waiting then pending = true end
+    end
   end
   -- Quests hidden for their level are asked about too, the best paid first: one the database
   -- places far above the character may be within reach by the game's own level.
@@ -6663,6 +6750,7 @@ function survey.build()
   for id in pairs(survey.picked) do
     if not open[id] then survey.picked[id] = nil end
   end
+  survey.rewardIndex()
   survey.refill()
   return list
 end
@@ -6828,6 +6916,7 @@ local OPTION_CHECKS = {
   { key = "alert_ammo", label = "Low ammo or class supplies (shards, reagents)", indent = true },
   { key = "alert_buffs", label = "Class buff, weapon imbue or shield missing", indent = true },
   { key = "alert_pet", label = "Pet dead, missing or unhappy (hunters)", indent = true },
+  { key = "alert_cultivation", label = "Cultivation ready with an herb next to you (tauren; needs the loot arrow)", indent = true },
   { key = "lootAdvice", label = "NEED / GREED advice when a loot roll starts (chat and roll window)" },
   { key = "tooltip", label = "Score line on gear tooltips" },
   { key = "lootIcon", label = "Arrow and icon on the nearest corpse with loot (the interact key loots it)" },
@@ -7028,6 +7117,62 @@ function session.lootArrowUpdate()
   if plate then session.lootArrowShow(plate) else session.lootArrowHide() end
 end
 
+-- Tauren on Forever have Cultivation (spell 20552): cast next to an herb, it grows a second
+-- one that can be picked whatever the Herbalism skill. The client's soft-interact target is
+-- how the addon knows an herb is at hand, so this works only while the loot icon is on.
+-- Herb nodes by their object id (Classic's, the same in the quest database for Forever); a
+-- node Forever added is known by its name, which is the name of the herb it gives.
+session.CULTIVATION = 20552
+session.HERB_OBJECTS = {}
+for _, id in ipairs({ 1617, 1618, 1619, 1620, 1621, 1622, 1623, 1624, 1628, 2041, 2042, 2043, 2044, 2045,
+                      2046, 2866, 3724, 3725, 3726, 3727, 3729, 3730, 142140, 142141, 142142, 142143,
+                      142144, 142145, 176583, 176584, 176586, 176587, 176588, 176589 }) do
+  session.HERB_OBJECTS[id] = true
+end
+
+-- Name and GUID of the herb the client would interact with, nil when it is something else.
+function session.softHerb()
+  local unit = session.lootArrow.unit
+  local guid = try(UnitGUID, unit)
+  if type(guid) ~= "string" or not guid:find("^GameObject%-") then return nil end
+  local name = try(UnitName, unit)
+  local entry = tonumber(guid:match("^GameObject%-[^-]*%-[^-]*%-[^-]*%-[^-]*%-(%d+)%-"))
+  if entry and session.HERB_OBJECTS[entry] then return name or "?", guid end
+  if name then
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local classID, subClassID = select(12, try(getInfo, name))
+    if classID == 7 and subClassID == 9 then return name, guid end  -- trade goods, herb
+  end
+  return nil
+end
+
+-- True when the character knows the spell and it is off cooldown.
+function session.spellReady(id)
+  local known = (IsPlayerSpell and try(IsPlayerSpell, id)) or (IsSpellKnown and try(IsSpellKnown, id))
+  if not known then return false end
+  local duration
+  if C_Spell and C_Spell.GetSpellCooldown then
+    local c = try(C_Spell.GetSpellCooldown, id)
+    duration = type(c) == "table" and c.duration or nil
+  elseif GetSpellCooldown then
+    duration = select(2, try(GetSpellCooldown, id))
+  end
+  return not (tonumber(duration) and tonumber(duration) > 1.5)  -- longer than the global cooldown
+end
+
+-- Said once per herb node, on screen and in chat.
+function remind.cultivation()
+  if not setting("alert_cultivation") then return end
+  local herb, guid = session.softHerb()
+  if not herb or guid == session.cultivationSaid then return end
+  if not session.spellReady(session.CULTIVATION) then return end
+  session.cultivationSaid = guid
+  local text = string.format(T("%s is ready: use it next to this %s for a second herb."),
+    spellName(session.CULTIVATION) or "Cultivation", herb)
+  if UIErrorsFrame and UIErrorsFrame.AddMessage then pcall(UIErrorsFrame.AddMessage, UIErrorsFrame, text, 1, 0.82, 0) end
+  say(text)
+end
+
 -- Listens only while the loot icon is switched on.
 function session.lootArrowApply()
   local a = session.lootArrow
@@ -7042,6 +7187,7 @@ function session.lootArrowApply()
         return
       end
       session.lootArrowUpdate()
+      if event == "PLAYER_SOFT_INTERACT_CHANGED" then pcall(remind.cultivation) end
     end)
   end
   if session.lootIconOn() then session.lootIconSet() end
@@ -7643,7 +7789,13 @@ local function buildOptions()
   refresh:SetPoint("TOPRIGHT", 0, 0)
   frame.questsCopy = tip(button(questsPage, T("Copy for an AI"), 130, function()
     local question = survey.question()
-    if question then ask(question) else frame.refreshQuests() end
+    if question then
+      ask(question)
+    else
+      -- Nothing ticked: say so where the player is looking, a silent button reads as broken.
+      session.shout(T("Tick the box at the left of one or more quests first, then press Copy for an AI."))
+      frame.refreshQuests()
+    end
   end), T("Tick the quests you are interested in, then press this: a box opens with your character's summary and those quests, to paste into an AI chat and get a route back."))
   frame.questsCopy:SetPoint("TOPRIGHT", 0, -28)
   local checkTexts = {
@@ -7680,7 +7832,8 @@ local function buildOptions()
   frame.questsSummary:SetWidth(560)
   frame.questsSummary:SetJustifyH("LEFT")
   local questsScroll = make("ScrollFrame", "TrailScoutQuestsScroll", questsPage, "UIPanelScrollFrameTemplate")
-  questsScroll:SetPoint("TOPLEFT", 0, -98)
+  -- Under the summary, however many lines it wraps to in the client's language.
+  questsScroll:SetPoint("TOPLEFT", frame.questsSummary, "BOTTOMLEFT", 0, -6)
   questsScroll:SetPoint("BOTTOMRIGHT", -26, 0)
   local questsContent = CreateFrame("Frame", nil, questsScroll)
   questsContent:SetSize(630, 10)
@@ -7737,6 +7890,9 @@ local function buildOptions()
         local names = {}
         for _, item in ipairs(e.items) do names[#names + 1] = item.name or ("item " .. tostring(item.id)) end
         GameTooltip:AddLine(T("Rewards") .. ": " .. table.concat(names, ", "), 1, 0.82, 0, true)
+        if e.items.fromDB then
+          GameTooltip:AddLine(T("From the quest database: the game has not confirmed these rewards yet."), 0.6, 0.6, 0.6, true)
+        end
       else
         GameTooltip:AddLine(T("The game has not said what this quest rewards."), 0.6, 0.6, 0.6, true)
       end

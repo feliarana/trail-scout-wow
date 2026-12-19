@@ -5,6 +5,7 @@ is uploaded to CurseForge.
 
 ## TrailScout 1.20.0
 
+- Roll advice: a gain under 3% of what is worn is called a tie and gets GREED, not NEED.
 - Hunters: opening Beast Training once lets TrailScout read what the pet can be taught, with
   the cost in training points. From then on an alert names what fits the pet's level and
   unspent points ("Copito can learn Bite Rank 6 (17 points)"), and a pet sitting on ten or
@@ -31,6 +32,23 @@ is uploaded to CurseForge.
   wears, slot by slot, from the last Auctionator scan, the character's stat weights and the
   opendata item table (`--fetch` downloads it). It says what it cannot score: greens with a
   random suffix and the items missing from the game files.
+- Quests tab: a reward the game has not told of yet now comes from the quest database
+  (Questie's item table lists the quests that reward each item), so far fewer rows show
+  "?" and the Reward order ranks the whole list, not only the rows on screen. The tooltip
+  says when a reward list is the database's and not the game's.
+- Offline tools: `tools/quest_rewards.py` lists the quests whose reward beats what the
+  character wears, and `tools/guide.py` prints a quest's rewards from the quest database
+  when the client cache has none. `tools/ah_upgrades.py` no longer offers thrown weapons to
+  hunters.
+- The snapshot says whether the game counted the character as resting (`resting`), and
+  `tools/analyze.py` prints it.
+- Tauren: with the loot arrow on, pointing at an herb while Cultivation is off cooldown says
+  so once per herb, on screen and in chat. Its own switch is on the Settings page.
+- Quest reward advice: a gain under half a point is now named as a slight upgrade. At low
+  level a few points of armor are all an upgrade is, and the advice said "none is an upgrade".
+- Quests tab: pressing "Copy for an AI" with no quest ticked now says to tick one first,
+  instead of doing nothing, and the list no longer starts under the last lines of the
+  summary on clients where that text wraps to more lines.
 
 ## TrailScout 1.19.0
 

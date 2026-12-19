@@ -61,9 +61,12 @@ def show(Q, qid, level, here=None, seen=None, client_xp=None, done=None, log_ent
         print(f"  EN: {t}")
     for t in q["text_es"]:
         print(f"  ES: {t}")
-    for line in advice.client_quest_lines(client_cache()["quests"].get(qid), q,
-                                           lambda i: item_name(Q, i), lambda i: npc_name(Q, i)):
+    cached = client_cache()["quests"].get(qid)
+    for line in advice.client_quest_lines(cached, q, lambda i: item_name(Q, i), lambda i: npc_name(Q, i)):
         print(line)
+    reward = advice.db_reward_line(q, cached, lambda i: item_name(Q, i))
+    if reward:
+        print(reward)
     targets = objective_targets(Q, q)
     if not targets:
         print("Objectives: no mob/object/item data in QuestieDB")

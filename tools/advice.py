@@ -639,6 +639,18 @@ def _ids(values):
     return {v[0] if isinstance(v, (list, tuple)) else v for v in values or []}
 
 
+def db_reward_line(db_quest, cached, item_name):
+    """The quest database's reward items, for a quest the client holds no rewards for yet.
+    None when the client's own list is there, or the database has none."""
+    if cached and (cached.get("reward_items") or cached.get("choice_items")):
+        return None
+    rewards = (db_quest or {}).get("rewards") or []
+    if not rewards:
+        return None
+    return ("Rewards (quest database, not confirmed by the client; choices and fixed rewards together): "
+            + ", ".join(f"{item_name(i)} [{i}]" for i in rewards))
+
+
 def client_quest_lines(cached, db_quest, item_name, npc_name):
     """What the game client itself holds for a quest: its level, what it asks for and the reward
     choices, flagging what the quest database has differently. `item_name` and `npc_name` turn

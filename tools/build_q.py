@@ -23,7 +23,7 @@ def source_stamp():
 
 
 # Bumped when the cache gains a field, so an older Q.pkl is rebuilt even with QuestieDB unchanged.
-SCHEMA = 2
+SCHEMA = 3
 
 
 def slot(value, index):
@@ -98,6 +98,11 @@ def build():
             "name": r.get(1), "name_es": names_es["Item"].get(iid),
             "npcs": r.get(2) or [], "objects": r.get(3) or [], "vendors": r.get(14) or [],
         }
+        # The item table lists the quests that reward each item: turned around, it is what
+        # a quest rewards. The database does not say which are choices and which always come.
+        for qid in r.get(6) or []:
+            if qid in quests:
+                quests[qid].setdefault("rewards", []).append(iid)
 
     Q = {
         "schema": SCHEMA,

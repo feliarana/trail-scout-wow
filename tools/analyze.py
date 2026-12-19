@@ -138,6 +138,9 @@ def character(Q, snap, hist):
               f"is doubled (quests do not use rested)")
     else:
         print("Rested: none — kills pay normal XP; quests and turn-ins first")
+    if snap.get("resting") is not None:
+        print("Resting now: " + ("yes (inn or city)" if snap["resting"] else
+                                 "no — the game does not count this spot as an inn or a city"))
     zid, x, y = player_pos(Q, snap)
     loc = snap.get("location") or {}
     print(f"Location: {loc.get('zone')} / {loc.get('subZone')} {x},{y} "

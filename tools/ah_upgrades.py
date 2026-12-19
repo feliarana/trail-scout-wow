@@ -55,7 +55,8 @@ PAIRED = {"Finger": 2, "Trinket": 2}  # two of them are worn: a new one replaces
 # 5 2H mace, 6 polearm, 7 sword, 8 2H sword, 10 staff, 13 fist, 15 dagger, 16 thrown,
 # 18 crossbow, 19 wand). Whether it is trained is the character's business: the tooltip says.
 CLASS_WEAPONS = {
-    "HUNTER": {0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 16, 18},
+    # No thrown for hunters: they can hold one, but shots need a bow, a gun or a crossbow.
+    "HUNTER": {0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 18},
     "WARRIOR": {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18},
     "ROGUE": {2, 3, 4, 7, 13, 15, 16, 18},
     "PALADIN": {0, 1, 4, 5, 6, 7, 8},

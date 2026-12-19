@@ -195,7 +195,7 @@ is stored under `errors`.
 |---|---|
 | `savedAt`, `question`, `locale` | Snapshot time, optional `/scout` question, client locale |
 | `name`, `realm`, `class`, `race`, `faction`, `level` | Identity, with non-localized class/race tokens for quest filtering |
-| `xp`, `xpMax`, `rested`, `money`, `healthMax` | Progress and gold. Current health is a protected value on this client, so only the maximum is kept |
+| `xp`, `xpMax`, `rested`, `resting`, `money`, `healthMax` | Progress and gold; `resting` is whether the game counted the character as resting (inn or city) when the snapshot was taken. Current health is a protected value on this client, so only the maximum is kept |
 | `location` | Zone, subzone, map ID, map name and x,y in percent |
 | `instance`, `currentRun` | Current instance and the dungeon run in progress (XP so far) |
 | `party` | Party members: name, class, level, online flag, map ID, map name and x,y, and race |
@@ -280,6 +280,7 @@ talent changes, and every 20 seconds.
 | Logging out away from an inn | The logout countdown starts outside a rest area, below the level cap; on screen and in chat | — |
 | A place you died in | Arriving in a subzone with two or more recorded deaths; at most every half hour for a place | Says how often and names up to three killers |
 | Interact key not bound | The loot arrow (or the game's interact key) is on and Interact With Target has no key; at login and when the arrow is ticked | Says where to bind it |
+| Cultivation ready (tauren) | The loot arrow is on, the client's interact target is an herb node and Cultivation is off cooldown; once per node | Says to use it for a second herb |
 | Low durability | Any equipped item below 25% | Repair |
 
 Ammo is counted from the bag stacks (quiver included), since the ammo slot only references

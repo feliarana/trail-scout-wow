@@ -603,7 +603,8 @@ function STUB.installQuestie()
   end
   local db = { NPCPointers = STUB.questie.npcs, ObjectPointers = STUB.questie.objects,
                QueryNPCSingle = single("npcs"), QueryObjectSingle = single("objects"),
-               QueryQuestSingle = fields("quests"), QueryItemSingle = fields("items") }
+               QueryQuestSingle = fields("quests"), QueryItemSingle = fields("items"),
+               ItemPointers = STUB.questie.items }
   local npcSingle = db.QueryNPCSingle
   function db.QueryNPCSingle(id, field)
     if field == "rank" then return STUB.questie.npcs[id] and STUB.questie.npcs[id].rank or 0 end

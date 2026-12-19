@@ -421,6 +421,15 @@ test("hunter loot advice: upgrade, and armor rules by class and level", () => {
     slash(BETTER)
     assert(STUB.said("NEED") and STUB.said("upgrade"), "an agility upgrade must be NEED")
     STUB.clearChat()
+    -- A gain under 3% of what is worn is a tie: greed, and said as such.
+    STUB.equipped[5] = STUB.item({ id = 110, name = "Great Vest", equipLoc = "INVTYPE_CHEST", classID = 4, subClassID = 2,
+      stats = { ITEM_MOD_AGILITY_SHORT = 100 } })
+    slash(STUB.item({ id = 111, name = "Twin Vest", equipLoc = "INVTYPE_CHEST", classID = 4, subClassID = 2,
+      stats = { ITEM_MOD_AGILITY_SHORT = 101 } }))
+    assert(STUB.said("GREED") and STUB.said("about the same") and not STUB.said("NEED"), table.concat(STUB.chat, " | "))
+    STUB.equipped[5] = STUB.item({ id = 100, name = "Old Vest", equipLoc = "INVTYPE_CHEST", classID = 4, subClassID = 2,
+      stats = { ITEM_MOD_AGILITY_SHORT = 2, ITEM_MOD_INTELLECT_SHORT = 2 } })
+    STUB.clearChat()
     slash(MAIL)
     assert(STUB.said("GREED") and STUB.said("from level 40"), "mail before 40 is not wearable")
     STUB.clearChat()
@@ -1654,10 +1663,14 @@ test("rested XP is said at login at most once an hour, and logging out away from
     STUB.fire("PLAYER_CAMPING")
     assert(STUB.said("Logging out outside an inn or a city"), "the logout countdown outside an inn must be noted")
     assert(#shown == 1 and shown[1]:find("Logging out"), "it must also show in the middle of the screen")
+    slash("save")
+    assert(TrailScoutDB.resting == false, "the snapshot must say the character is not resting")
     STUB.clearChat()
     IsResting = function() return true end
     STUB.fire("PLAYER_CAMPING")
     assert(not STUB.said("Logging out"), "quiet inside an inn")
+    slash("save")
+    assert(TrailScoutDB.resting == true)
   `);
 });
 
@@ -1988,6 +2001,44 @@ test("the loot icon puts an arrow on the corpse the client would loot, out of co
     soft = { dead = true, player = true }
     STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
     assert(cvars.SoftTargetNameplateInteract == "0" and not arrow(), "an arrow on a dead player")
+    -- An herb at hand with Cultivation ready: said once per node; not on cooldown, not unknown.
+    soft = nil
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    local realGUID, realName = UnitGUID, UnitName
+    UnitGUID = function(unit) if unit == "softinteract" then return soft and soft.guid end return realGUID(unit) end
+    UnitName = function(unit) if unit == "softinteract" then return soft and soft.name end return realName(unit) end
+    STUB.spellNames[20552] = "Cultivation"
+    local known, cooldown = false, 0
+    IsPlayerSpell = function(id) return id == 20552 and known end
+    C_Spell.GetSpellCooldown = function() return { startTime = 0, duration = cooldown } end
+    local herb = { dead = false, guid = "GameObject-0-a1B2c3-0-55-1618-x9Yz00ABCD", name = "Peacebloom" }
+    STUB.clearChat()
+    soft = herb
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(not STUB.said("second herb"), "Cultivation named for a character that does not have it")
+    known, cooldown = true, 300
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(not STUB.said("second herb"), "Cultivation named while on cooldown")
+    cooldown = 0
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(STUB.said("Cultivation is ready") and STUB.said("Peacebloom"),
+      "no Cultivation reminder: " .. table.concat(STUB.chat, " | "))
+    STUB.clearChat()
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(not STUB.said("second herb"), "the reminder repeated on the same node")
+    -- A chest is not an herb; the switch silences it.
+    soft = { dead = false, guid = "GameObject-0-a1B2c3-0-55-2843-x9Yz00ABCD", name = "Battered Chest" }
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(not STUB.said("second herb"), "Cultivation named on a chest")
+    TrailScoutHistory.settings = TrailScoutHistory.settings or {}
+    TrailScoutHistory.settings.alert_cultivation = false
+    soft = { dead = false, guid = "GameObject-0-a1B2c3-0-55-1617-x9Yz00ABCD", name = "Silverleaf" }
+    STUB.fire("PLAYER_SOFT_INTERACT_CHANGED")
+    assert(not STUB.said("second herb"), "reminded with the switch off")
+    TrailScoutHistory.settings.alert_cultivation = nil
+    UnitGUID, UnitName = realGUID, realName
+    soft = nil
+
     -- A player who keeps that nameplate on gets it back as it was.
     cvars.SoftTargetNameplateInteract = "1"
     soft = { dead = true }
@@ -3566,6 +3617,14 @@ test("quest reward: says which choice is the upgrade, or which sells best when n
     assert(STUB.said("none is an upgrade") and STUB.said("Solid Gold Ring") and STUB.said("(1g 0s 0c)"),
       "no sell advice: " .. table.concat(STUB.chat, " | "))
 
+    -- A gain under half a point is named as a slight upgrade, not passed over.
+    STUB.clearChat()
+    STUB.questChoices = { STUB.robe, STUB.item({ id = 5003, name = "Sturdier Girdle", equipLoc = "INVTYPE_WAIST", classID = 4,
+      subClassID = 2, sell = 5, stats = { ITEM_MOD_AGILITY_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 5, ITEM_MOD_STRENGTH_SHORT = 1 } }) }
+    STUB.fire("QUEST_COMPLETE")
+    assert(STUB.said("Sturdier Girdle") and STUB.said("slight upgrade") and not STUB.said("none is an upgrade"),
+      "no slight-upgrade advice: " .. table.concat(STUB.chat, " | "))
+
     -- A choice of things no vendor buys (three mount whistles): nothing to advise.
     STUB.clearChat()
     STUB.questChoices = { STUB.item({ id = 8588, name = "Whistle of the Emerald Raptor", classID = 15, subClassID = 5, sell = 0 }),
@@ -4236,6 +4295,37 @@ test("/scout quests: a reward the game knows is scored against what is worn", ()
   `);
 });
 
+test("/scout quests: a reward the game has not told of yet comes from the quest database", () => {
+  withAddon(GEAR + SURVEY + `
+    C_QuestLog.RequestLoadQuestByID = function() end
+    function GetNumQuestLogChoices(id) return id == 10 and 1 or 0 end
+    function GetQuestLogChoiceInfo(index, id) if id == 10 then return "Chain Vest", 1, 1, 2, false, 102 end end
+    function GetNumQuestLogRewards() return 0 end
+    function GetQuestLogRewardInfo() end
+    -- The database's item table names the quests that reward each item.
+    STUB.questie.items[101] = { name = "Fine Vest", questRewards = { 13, 10 } }
+    STUB.questie.items[104] = { name = "Buckler", questRewards = { 13 } }
+    STUB.questie.items[7] = { name = "Junk" }
+  `, LOGIN + `
+    login()
+    slash("quests items")
+    STUB.advance(1)
+    local frame = TrailScoutOptionsFrame
+    local first = frame.questRows[1]
+    assert(first.quest.id == 13, "the quest the database gives an upgrade for leads, got " .. tostring(first.quest.id))
+    assert(first.reward:GetText():find("Fine Vest", 1, true) and first.quest.items.fromDB and #first.quest.items == 2)
+    -- The game's own answer wins over the database: quest 10 gives the mail vest only.
+    local ten
+    for _, row in ipairs(frame.questRows) do if row.shown and row.quest.id == 10 then ten = row end end
+    assert(not ten.quest.items.fromDB and #ten.quest.items == 1 and not ten.quest.best, "the game's list stands")
+    for _, row in ipairs(frame.questRows) do
+      if row.shown and row.quest.id == 12 then
+        assert(row.reward:GetText():find("?", 1, true), "neither source knows: still unknown")
+      end
+    end
+  `);
+});
+
 test("/scout quests without Questie says what is missing", () => {
   withAddon(ONE_ITEM, LOGIN + `
     login()
@@ -4267,8 +4357,10 @@ test("/scout quests: the game's own answer marks each quest, and the ticked ones
     assert(ASKED == 4, "each quest is asked once, got " .. tostring(ASKED))
 
     -- Nothing ticked: the button copies nothing and the window stays.
+    STUB.clearChat()
     STUB.click(frame.questsCopy)
     assert(frame.shown and not (TrailScoutCopyFrame and TrailScoutCopyFrame.shown))
+    assert(STUB.said("Tick the box at the left of one or more quests first"), "a press with nothing ticked must say why")
 
     -- Two ticked: they survive a change of order, and go into the summary with the question.
     STUB.click(rows[1].pick)
