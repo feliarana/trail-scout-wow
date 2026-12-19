@@ -17,7 +17,8 @@
 - **Find anything** — `/whereis <name>` points an arrow at an NPC, an object, what a quest item comes from or a party member, and opens the map on it.
 - **Every quest you could take** — `/scout quests` lists the quests open to you anywhere in the world, sorted by XP at your level, by how much the reward improves your gear or by zone, and split into solo, group and dungeon. Each quest is checked against the game itself: its real level, and whether it still exists. Quests far above your level stay hidden until you ask for them. Tick the ones you like and copy them for the AI to route. Needs Questie.
 - **Loot advice** — NEED or GREED on every roll, in chat and on the roll window, and a score on gear tooltips against what you wear. Stat weights for every class and role.
-- **Reminders** — full bags, broken gear, unspent talent points, low ammo or reagents, an unhappy pet. Each one has its own switch.
+- **Reminders** — full bags, broken gear, unspent talent points, low ammo or reagents, an unhappy pet, what a hunter's pet can learn with its training points, logging out away from an inn. Each one has its own switch.
+- **An arrow on the loot you missed** — a bouncing arrow over the nearest corpse that still has loot for you, for when the sparkles are not enough.
 - **Group tools** — `/scout share` sends your route to the party, and `/scout ready` says what you are short of before a dungeon.
 - **A targeting macro that writes itself** — `/scout macro` targets, marks and attacks the mobs of your quests. Add mobs of your own by targeting them, and untick the quest mobs you do not want, all in one small window.
 - **Which addon is slowing the game?** — `/scout addons load` measures every addon for 30 seconds and ranks them by what they cost, and `/scout addons errors` lists the Lua errors each one raised.
@@ -53,7 +54,8 @@ Everything is also a button in the window: nothing has to be typed.
 - **Encuentra lo que sea** — `/whereis <nombre>` apunta una flecha a un NPC, un objeto, de dónde sale un objeto de misión o un miembro del grupo, y abre el mapa ahí.
 - **Todas las misiones que podrías tomar** — `/scout quests` lista las misiones abiertas para ti en cualquier parte del mundo, ordenadas por XP a tu nivel, por cuánto mejora tu equipo la recompensa o por zona, y separadas en solo, grupo y calabozo. Cada misión se comprueba contra el propio juego: su nivel real y si todavía existe. Las que están muy por encima de tu nivel quedan ocultas hasta que las pidas. Marca las que te interesan y cópialas para que la IA arme la ruta. Necesita Questie.
 - **Consejo de botín** — NECESIDAD o CODICIA en cada tirada, en el chat y sobre la ventana de dados, y un puntaje en los tooltips de equipo contra lo que llevas puesto. Pesos de estadísticas para cada clase y rol.
-- **Avisos** — bolsas llenas, equipo roto, talentos sin gastar, poca munición o componentes, mascota descontenta. Cada uno se apaga por separado.
+- **Avisos** — bolsas llenas, equipo roto, talentos sin gastar, poca munición o componentes, mascota descontenta, qué puede aprender la mascota del cazador con sus puntos de entrenamiento, salir del juego lejos de una posada. Cada uno se apaga por separado.
+- **Una flecha sobre el botín que no viste** — una flecha que rebota sobre el cadáver más cercano que todavía tiene botín para ti, para cuando los brillos no alcanzan.
 - **Herramientas de grupo** — `/scout share` le envía tu ruta al grupo, y `/scout ready` dice qué te falta antes de una mazmorra.
 - **Una macro de selección que se escribe sola** — `/scout macro` selecciona, marca y ataca a los enemigos de tus misiones. Agrega enemigos tuyos seleccionándolos, y desmarca los de misión que no quieres, todo en una ventana pequeña.
 - **¿Qué addon pone lento el juego?** — `/scout addons load` mide cada addon durante 30 segundos y los ordena por lo que cuestan, y `/scout addons errors` lista los errores de Lua que tuvo cada uno.
